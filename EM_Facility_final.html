@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=32">
+<link rel="stylesheet" href="styles.css?v=33">
 </head>
 <body>
 
@@ -84,6 +84,12 @@
         <img class="hero-image" src="assets/talos-l120c.webp" alt="Talos L120C transmission electron microscope">
       </div>
     </div>
+
+    <ol class="steps" aria-label="How booking works">
+      <li><span class="step-n">1</span><div><b>Download &amp; sign the form</b><small>Get your PI's signature on the User Form.</small></div></li>
+      <li><span class="step-n">2</span><div><b>Pick a free slot</b><small>Choose an open Talos or UC7 session.</small></div></li>
+      <li><span class="step-n">3</span><div><b>Attach &amp; confirm</b><small>Upload the signed form — booking is instant.</small></div></li>
+    </ol>
 
     <!-- POLLS: open polls published from the Operator Console -->
     <section class="poll-panel" id="pollPanel" aria-label="Facility polls" hidden></section>
@@ -349,4 +355,4 @@
 <div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 13l4 4L19 7"/></svg><span id="toastMsg">Slot booked</span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
-<script src="script.js?v=29"></script>
+<script src="script.js?v=30"></script>
