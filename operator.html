@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=39">
+<link rel="stylesheet" href="styles.css?v=45">
 </head>
 <body class="op-page">
 
@@ -84,7 +84,7 @@
 
     <section class="op-section" id="tab-bookings" role="tabpanel" aria-labelledby="tabbtn-bookings" hidden>
       <div class="op-head"><div><div class="op-eyebrow">Bookings</div><h2>Current Bookings</h2><p>Every confirmed session across all instruments. Edit or delete an entry, add a booking on a user’s behalf, or export the list.</p></div><div class="op-head-actions"><button class="btn btn-primary" id="btnAddOperatorBooking" type="button">Add Booking</button><button class="btn btn-secondary" id="btnExport" type="button">Export CSV</button><button class="btn btn-secondary" id="btnBulkExportForms" type="button">Download Forms (ZIP)</button></div></div>
-      <div class="panel op-card"><div class="filter-bar" role="search"><input type="search" id="bkSearch" class="op-search" placeholder="Search booking ID, user, PI…" aria-label="Search bookings"><select id="bkInstr" aria-label="Instrument"><option value="">All instruments</option></select><select id="bkRange" aria-label="Date range"><option value="all">All dates</option><option value="upcoming">Upcoming</option><option value="today">Today</option><option value="week">Next 7 days</option><option value="past">Past</option></select><select id="bkSort" aria-label="Sort"><option value="asc">Oldest first</option><option value="desc">Newest first</option></select><span class="filter-count" id="bkCount" aria-live="polite"></span></div><div id="operatorBookings" class="operator-bookings"></div><p class="operator-export-note">Bulk form download is available after the booking window closes Sunday at 11:00 AM IST.</p></div>
+      <div class="panel op-card"><div class="filter-bar" role="search"><input type="search" id="bkSearch" class="op-search" placeholder="Search booking ID, user, PI…" aria-label="Search bookings"><select id="bkInstr" aria-label="Instrument"><option value="">All instruments</option></select><select id="bkRange" aria-label="Date range"><option value="upcoming" selected>Upcoming</option><option value="all">All dates</option><option value="today">Today</option><option value="week">Next 7 days</option><option value="past">Past</option></select><select id="bkSort" aria-label="Sort"><option value="asc">Oldest first</option><option value="desc">Newest first</option></select><span class="filter-count" id="bkCount" aria-live="polite"></span></div><div id="operatorBookings" class="operator-bookings"></div><p class="operator-export-note">Bulk form download is available after the booking window closes Sunday at 11:00 AM IST.</p></div>
     </section>
 
     <section class="op-section" id="tab-users" role="tabpanel" aria-labelledby="tabbtn-users" hidden>
@@ -176,6 +176,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=6"></script>
+<script src="operator.js?v=7"></script>
 </body>
 </html>
