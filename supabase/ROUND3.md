@@ -20,11 +20,13 @@ Files: `round3_security.sql`, `functions/admin-booking/index.ts`, and the operat
 
 1. **Create operator accounts.** Supabase Dashboard → Authentication → Users → add each operator (email + strong password). Then in the SQL Editor:
    ```sql
-   insert into public.profiles (id, role)
-   select id, 'admin' from auth.users where email in ('ignatiouss@iisc.ac.in','keerthana@iisc.ac.in')
+   insert into public.profiles (id, full_name, role)
+   select id, split_part(email, '@', 1), 'admin' from auth.users
+   where email in ('ignatiouss@iisc.ac.in','keerthana@iisc.ac.in')
    on conflict (id) do update set role = 'admin';
    ```
-   (If `profiles` has other required columns, add them to the insert.)
+   (`full_name` is required by `profiles`; edit the names later if you like. Check it worked with
+   `select u.email, p.role from public.profiles p join auth.users u on u.id = p.id;`)
 2. **Deploy the function** (accepts both login styles while the legacy flag is on):
    ```sh
    supabase secrets set ALLOW_LEGACY_PASSWORD=true --project-ref feyaopefxbyhglbkqsch
