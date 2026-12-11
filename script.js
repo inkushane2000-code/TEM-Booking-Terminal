@@ -9,7 +9,9 @@
   let remoteRetryTimer=null;
   let remoteRetryAttempt=0;
   const DAY_NAMES=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  const SLOT_LABELS=['9:30 AM – 10:30 AM','10:30 AM – 11:30 AM','11:30 AM – 12:30 PM','2:00 PM – 3:00 PM','3:00 PM – 4:00 PM','4:00 PM – 5:00 PM'];
+  const SLOT_LABELS=['9:30 AM – 10:30 AM','10:30 AM – 11:30 AM','11:30 AM – 12:30 PM','2:00 PM – 3:00 PM','3:00 PM – 4:00 PM','4:00 PM – 5:00 PM','12:30 PM – 1:30 PM'];
+  // Slot 6 (12:30–1:30 PM) was added later: it keeps index 6 in the database but is shown between 11:30 and 2:00.
+  const SLOT_ORDER=[0,1,2,6,3,4,5],RESERVED_SLOTS=[0,6],slotRank=x=>SLOT_ORDER.indexOf(x);
   const WEEK_LEN=5;
   const INSTRUMENTS=[
     {key:'TEM',name:'Talos L120C',sub:'Transmission Electron Microscope'},
@@ -85,7 +87,7 @@
     if(maintenance)return maintenance;
     const own=state[keyFor(instr,dateISO,slot)];
     if(own?.status==='booked') return own;
-    if(slot===0)return {status:'reserved'};
+    if(RESERVED_SLOTS.includes(slot))return {status:'reserved'};
     const date=new Date(dateISO+'T00:00:00');
     if((date.getDay()===3||date.getDay()===5)&&slot===ADMIN_BREAK_SLOT)return {status:'administrative'};
     if((date.getDay()===1||date.getDay()===2)&&slot===EXTERNAL_SLOT&&!INSTRUMENTS.some(x=>state[keyFor(x.key,dateISO,slot)]?.status==='booked'))return {status:'external'};
@@ -339,7 +341,7 @@
   function renderSchedule(){
     const body=document.getElementById('schedBody');body.innerHTML='';const d=addDays(weekStart,selectedDayIdx),dISO=iso(d);
     const banner=document.getElementById('holidayBanner');if(banner){banner.hidden=!holidays[dISO];banner.innerHTML=holidays[dISO]?`<b>${esc(d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}))} is an IISc holiday — ${esc(holidays[dISO])}.</b> The facility is closed and slots can't be booked.`:'';}
-    for(let slot=0;slot<SLOT_LABELS.length;slot++){const tr=document.createElement('tr'),time=document.createElement('td');time.className='timecol';time.textContent=SLOT_LABELS[slot].replace(' – ','–');tr.appendChild(time);
+    for(const slot of SLOT_ORDER){const tr=document.createElement('tr'),time=document.createElement('td');time.className='timecol';time.textContent=SLOT_LABELS[slot].replace(' – ','–');tr.appendChild(time);
       DASHBOARD_INSTRUMENTS.forEach(instr=>{const td=document.createElement('td'),rec=effectiveStatus(instr.key,dISO,slot),[txt,cls]=statusLabel(rec.status),div=document.createElement('button');div.type='button';div.className='slot '+cls;
         const selectedSlots=getForm().slots,selected=document.getElementById('fInstrument').value===instr.key&&selectedDate()===dISO&&selectedSlots.includes(slot);if(selected)div.classList.add('slot-selected');
         if(rec.status==='booked')div.innerHTML='<div>Booked</div><div class="stime">'+esc(rec.user||'Reserved')+'</div>';
@@ -418,7 +420,7 @@
   function renderSlotChips(){
     const wrap=document.getElementById('slotChips'),select=document.getElementById('fSlot');if(!wrap)return;
     const f=getForm(),open=isBookingWindowOpen(),q=piState.status==='match'?piQuota(f.date):null,capped=q&&f.slots.length>=q.left;
-    wrap.innerHTML=SLOT_LABELS.map((label,slot)=>{
+    wrap.innerHTML=SLOT_ORDER.map(slot=>{const label=SLOT_LABELS[slot];
       const rec=effectiveStatus(f.instr,f.date,slot),st=rec.status,can=bookableFor(rec,f.userType),on=select.options[slot]?.selected,ok=can&&open&&!(capped&&!on);
       const why=!open?'Booking window closed':st==='external'&&!can?'External (non-IISc) users only':!can?statusLabel(st)[0]:capped?'PI limit reached':'';
       return `<button type="button" class="slot-chip${on?' is-on':''}" data-slot="${slot}" aria-pressed="${on?'true':'false'}"${ok||on?'':' disabled'} title="${esc(why)}">${label.replace(' – ','–')}</button>`;
@@ -449,7 +451,7 @@
     else if(piState.status==='match'&&piQuota(f.date).weekUsed+f.slots.length>PI_WEEK_MAX){const q=piQuota(f.date);pill.className='status-pill status-taken';html=q.weekFull?`${esc(piState.pi.name)} already has ${PI_WEEK_MAX} slots this week`:`${esc(piState.pi.name)} can book ${PI_WEEK_MAX-q.weekUsed} more slot${PI_WEEK_MAX-q.weekUsed===1?'':'s'} this week`;}
     else if(records.every(rec=>bookableFor(rec,f.userType))){pill.className='status-pill status-available';html=`${f.slots.length} slot${f.slots.length===1?'':'s'} available — one registration`;}
     else if(records.some(rec=>rec.status==='holiday')){pill.className='status-pill status-maintenance';html=`IISc holiday (${records.find(rec=>rec.status==='holiday').name}) — the facility is closed`;}
-    else if(records.some(rec=>rec.status==='reserved')){pill.className='status-pill status-maintenance';html='9:30–10:30 AM is reserved for Super Users';}
+    else if(records.some(rec=>rec.status==='reserved')){pill.className='status-pill status-maintenance';html=f.slots.filter(sl=>RESERVED_SLOTS.includes(sl)).map(sl=>SLOT_LABELS[sl].replace(' – ','–')).join(', ')+' is reserved for Super Users';}
     else if(records.some(rec=>rec.status==='restricted')){pill.className='status-pill status-taken';html='One or more selected slots are unavailable';}
     else if(records.some(rec=>rec.status==='maintenance'||rec.status==='administrative')){pill.className='status-pill status-maintenance';html='One or more selected slots are unavailable';}
     else {pill.className='status-pill status-taken';html='One or more selected slots are already booked';}
@@ -460,12 +462,12 @@
   }
   function renderIdentity(){const p=profile();['fUserName','fPiName','fPhone','fEmail','fDepartment','fInstitution','fSpecimen'].forEach(id=>{const el=document.getElementById(id);if(!el.value&&p[id])el.value=p[id];});const name=document.getElementById('fUserName').value.trim()||'Guest';document.getElementById('userNameChip').textContent=name;document.getElementById('userAvatar').textContent=(name.match(/\b\w/g)||['?']).slice(0,2).join('').toUpperCase();}
   function renderBookings(){
-    const mine=Object.entries(state).filter(([k,r])=>r.status==='booked'&&r.email===document.getElementById('fEmail').value.trim()).map(([k,r])=>({k,r})).sort((a,b)=>a.r.date.localeCompare(b.r.date)||a.r.slot-b.r.slot);
+    const mine=Object.entries(state).filter(([k,r])=>r.status==='booked'&&r.email===document.getElementById('fEmail').value.trim()).map(([k,r])=>({k,r})).sort((a,b)=>a.r.date.localeCompare(b.r.date)||slotRank(a.r.slot)-slotRank(b.r.slot));
     const wrap=document.getElementById('myBookingsList'); if(!mine.length){wrap.innerHTML='<div class="empty-state"><p>No bookings found for this email. Bookings you make on this browser will appear here.</p><button type="button" class="btn btn-primary empty-cta">Book a slot</button></div>';wrap.querySelector('.empty-cta').onclick=()=>switchView('dashboard');return;}
     wrap.innerHTML=mine.map(({k,r})=>{const d=new Date(r.date+'T00:00:00');return `<div class="booking-card"><div class="bk-date" aria-hidden="true"><b>${d.toLocaleDateString('en-IN',{day:'numeric'})}</b><span>${d.toLocaleDateString('en-IN',{month:'short'})}</span><em>${d.toLocaleDateString('en-IN',{weekday:'short'})}</em></div><div class="bk-body"><div class="bk-top"><span class="booking-id mono">${esc(r.id)}</span><span class="bk-chip">Confirmed</span></div><h3>${instrumentName(r.instr)}</h3><p>${d.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · ${SLOT_LABELS[r.slot]}</p><p><b>PI:</b> ${esc(r.pi)} · <b>Specimen:</b> ${esc(r.specimen)}</p></div><button class="btn btn-secondary cancel-btn" data-key="${esc(k)}">Cancel booking</button></div>`;}).join('');
     wrap.querySelectorAll('.cancel-btn').forEach(b=>b.onclick=()=>cancelBooking(b.dataset.key));
   }
-  const SLOT_STARTS=[[9,30],[10,30],[11,30],[14,0],[15,0],[16,0]];
+  const SLOT_STARTS=[[9,30],[10,30],[11,30],[14,0],[15,0],[16,0],[12,30]];
   function slotStart(r){const [y,mo,da]=r.date.split('-').map(Number),[h,m]=SLOT_STARTS[r.slot]||[0,0];return new Date(Date.UTC(y,mo-1,da,h,m)-IST_OFFSET);}
   async function cancelBooking(k){
     const r=state[k];if(!r)return;
