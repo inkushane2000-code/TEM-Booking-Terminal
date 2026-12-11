@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=36">
+<link rel="stylesheet" href="styles.css?v=37">
 </head>
 <body>
 
@@ -148,6 +148,7 @@
 
         <p class="required-note"><span class="required">*</span> required</p>
         <div class="form-section" role="heading" aria-level="3">Your details</div>
+        <div class="remember-row"><span>Your details are remembered on this device for next time.</span><button type="button" class="link-btn" id="clearProfile">Clear saved details</button></div>
         <div class="field">
           <label for="fUserName">Student / User Name <span class="required">*</span></label>
           <input type="text" id="fUserName" placeholder="e.g. Ajinkya Ranade" autocomplete="name">
@@ -330,11 +331,21 @@
       </div>
     </div>
 
+    <footer class="site-footer">
+      <div class="sf-brand"><img src="assets/iisc-emblem.png" alt="" width="40" height="40"><div><b>Divisional Electron Microscopy Facility</b><span>Division of Biological Sciences &middot; Indian Institute of Science, Bengaluru</span></div></div>
+      <nav class="sf-links" aria-label="Footer">
+        <a href="#" data-goto="forms">User Forms</a>
+        <a href="#" data-goto="guidelines">Guidelines &amp; SOPs</a>
+        <a href="#" data-goto="support">Help &amp; Support</a>
+        <a href="operator.html">Operator login</a>
+      </nav>
+      <div class="sf-copy">&copy; <span id="sfYear">2026</span> Electron Microscopy Facility, IISc Bangalore. Bookings are first-come, first-served during the weekend window.</div>
+    </footer>
   </main>
 </div>
 
 <!-- BOOKING CONFIRMATION -->
-<div class="modal-overlay confirm-modal" id="confirmModal"><div class="modal-box"><div class="modal-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5 13l4 4L19 7"/></svg></div><h3>Booking Confirmed</h3><div class="confirm-details" id="confirmText"></div><p>Your selected slots are confirmed immediately. Please keep the Booking IDs for future reference.</p><div class="modal-actions"><button class="btn btn-primary" id="confirmClose">Done</button></div></div></div>
+<div class="modal-overlay confirm-modal" id="confirmModal"><div class="modal-box"><div class="modal-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5 13l4 4L19 7"/></svg></div><h3>Booking Confirmed</h3><div class="confirm-details" id="confirmText"></div><p>Your selected slots are confirmed immediately. Please keep the Booking IDs for future reference.</p><div class="modal-actions confirm-actions"><button class="btn btn-secondary" id="confirmIcs" type="button">Add to calendar</button><button class="btn btn-secondary" id="confirmView" type="button">View my bookings</button><button class="btn btn-primary" id="confirmClose">Done</button></div></div></div>
 
 <!-- ATTACH-FORM REMINDER MODAL -->
 <div class="modal-overlay" id="attachModal">
@@ -355,4 +366,4 @@
 <div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 13l4 4L19 7"/></svg><span id="toastMsg">Slot booked</span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
-<script src="script.js?v=30"></script>
+<script src="script.js?v=31"></script>

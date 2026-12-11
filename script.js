@@ -523,7 +523,24 @@
     finally{pendingBooking=null;btn.classList.remove('is-loading');btn.removeAttribute('aria-busy');btn.textContent='Confirm Booking';renderStatus();}
   };
 
-  function showConfirmation(bookings){const first=bookings[0];document.getElementById('confirmText').innerHTML=`<b>${bookings.length} slot${bookings.length===1?'':'s'} confirmed</b><br>${instrumentName(first.instr)}<br>${new Date(first.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}<br><br>${bookings.map(booking=>`${SLOT_LABELS[booking.slot]} — <span class="mono">${esc(booking.id)}</span>`).join('<br>')}<br><br><b>PI:</b> ${esc(first.pi)}<br><b>User:</b> ${esc(first.user)}`;document.getElementById('confirmModal').classList.add('show');}
+  let lastConfirmed=[];
+  function showConfirmation(bookings){
+    lastConfirmed=bookings;const first=bookings[0];
+    const dateStr=new Date(first.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    document.getElementById('confirmText').innerHTML=`<div class="ticket"><div class="ticket-head"><b>${bookings.length} slot${bookings.length===1?'':'s'} confirmed</b><span>${esc(instrumentName(first.instr))}</span></div><div class="ticket-date">${dateStr}</div><ul class="ticket-slots">${bookings.map(bk=>`<li><span>${SLOT_LABELS[bk.slot]}</span><span class="mono">${esc(bk.id)}</span></li>`).join('')}</ul><div class="ticket-meta"><div><small>PI</small>${esc(first.pi)}</div><div><small>User</small>${esc(first.user)}</div></div></div>`;
+    document.getElementById('confirmModal').classList.add('show');
+  }
+  function icsEscape(t){return String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');}
+  function downloadIcs(bookings){
+    const z=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+    const events=bookings.map(bk=>{const st=slotStart({date:bk.date,slot:bk.slot}),en=new Date(st.getTime()+3600000);
+      return ['BEGIN:VEVENT','UID:'+bk.id+'@em-facility','DTSTAMP:'+z(new Date()),'DTSTART:'+z(st),'DTEND:'+z(en),'SUMMARY:'+icsEscape(instrumentName(bk.instr)+' session (EM Facility)'),'DESCRIPTION:'+icsEscape('Booking ID '+bk.id+'. PI: '+bk.pi+'. Operator-assisted session; bring samples and the signed User Form.'),'LOCATION:'+icsEscape('Divisional Electron Microscopy Facility, IISc Bangalore'),'END:VEVENT'].join('\r\n');});
+    const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//EM Facility//Booking//EN','CALSCALE:GREGORIAN',...events,'END:VCALENDAR'].join('\r\n');
+    const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar'})),a=document.createElement('a');a.href=url;a.download='em-facility-booking.ics';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  document.getElementById('confirmIcs').onclick=()=>{if(lastConfirmed.length)downloadIcs(lastConfirmed);};
+  document.getElementById('confirmView').onclick=()=>{document.getElementById('confirmModal').classList.remove('show');switchView('bookings');};
+  document.getElementById('clearProfile').onclick=()=>{localStorage.removeItem(PROFILE_KEY);['fUserName','fPiName','fPhone','fEmail','fDepartment','fInstitution','fSpecimen'].forEach(id=>{document.getElementById(id).value='';});renderIdentity();renderStatus();renderSchedule();renderBookings();showToast('Saved details cleared from this device.');};
   document.getElementById('confirmClose').onclick=()=>document.getElementById('confirmModal').classList.remove('show');
 
   // Keyboard access: div-based nav items and link cards behave as buttons (Tab, Enter, Space).
@@ -599,3 +616,6 @@
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>{
   const t=document.querySelector('.nav-item[data-view="'+b.dataset.goto+'"]'); if(t){t.click();window.scrollTo({top:0,behavior:'smooth'});}
 }));
+
+document.getElementById('sfYear')&&(document.getElementById('sfYear').textContent=new Date().getFullYear());
+document.querySelectorAll('a[data-goto]').forEach(a=>a.addEventListener('click',e=>e.preventDefault()));
