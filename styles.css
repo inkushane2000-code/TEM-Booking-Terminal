@@ -1122,3 +1122,26 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .booking-card .cancel-btn:hover{background:#fdeceb}
 @media (max-width:760px){.booking-card{flex-wrap:wrap}.bk-body{flex-basis:calc(100% - 90px)}}
 .empty-state{padding:44px 24px !important;border-style:dashed;background:linear-gradient(180deg,#fff,#f6f8ff) !important;font-size:14px !important}
+
+/* ---- v34: operator console polish ---- */
+.op-head{background:linear-gradient(120deg,#0a1a50 0%,#1a3a9e 62%,#2b5bff 135%) !important;border:0 !important;position:relative;overflow:hidden}
+.op-head::after{content:"";position:absolute;right:-70px;top:-70px;width:230px;height:230px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.15),transparent 70%);pointer-events:none}
+.op-head>*{position:relative;z-index:1}
+.op-head .op-eyebrow{color:#a9bdff}
+.op-head h2{color:#fff !important}
+.op-head p{color:#d3dcf7 !important}
+.op-head-actions .btn-secondary{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.28)}
+.op-head-actions .btn-secondary:hover{background:rgba(255,255,255,.22)}
+.op-head-actions .btn-primary{background:#fff;color:#1a3a9e;border-color:#fff;box-shadow:none}
+.op-card{border-radius:16px;box-shadow:0 1px 2px rgba(11,42,107,.05),0 8px 24px rgba(11,42,107,.06)}
+.op-card h3{font-size:16px;margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.op-card textarea{min-height:90px;resize:vertical;width:100%}
+.op-check{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5;color:#3d475f;cursor:pointer}
+.op-check input{flex:none;width:18px;height:18px;margin:2px 0 0;accent-color:var(--blue-600)}
+.op-check-field{align-self:end}
+#tab-slots .op-card{max-width:none}
+.op-section .user-row,.op-section .operator-row{transition:background .15s}
+.op-section .user-row:hover,.op-section .operator-row:hover{background:#f5f8ff}
+.op-card textarea,.op-section textarea{font-family:inherit;font-size:13.5px;line-height:1.5;padding:10px 12px}
+.op-check input[type=checkbox]{flex:none;width:18px !important;height:18px !important;min-height:0;padding:0 !important;margin:2px 0 0;-webkit-appearance:checkbox;appearance:auto;accent-color:var(--blue-600);border-radius:4px}
+.op-check span{flex:1}
