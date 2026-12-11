@@ -1270,12 +1270,6 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 
 /* v56: Super Users + week switch */
 .schedule-head{flex-wrap:wrap;gap:8px 14px}
-.week-switch{display:inline-flex;border:1px solid var(--line,#d9dfee);border-radius:10px;overflow:hidden;background:#fff}
-.week-switch[hidden]{display:none}
-.week-switch button{appearance:none;border:0;background:#fff;color:#1f2a5c;font:600 12.5px/1 inherit;font-family:inherit;padding:8px 12px;cursor:pointer}
-.week-switch button+button{border-left:1px solid var(--line,#d9dfee)}
-.week-switch button.is-on{background:#1f2a5c;color:#fff}
-.week-switch button:focus-visible{outline:2px solid #2f45ff;outline-offset:-2px}
 .super-badge{display:inline-block;background:#efe9ff;color:#4c2fa3;border:1px solid #cfc3f5;border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:700;margin-right:4px}
 .su-form{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-bottom:16px}
 .su-row{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line,#e3e7f2)}
@@ -1313,3 +1307,18 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .mail-fail{color:#b42318}
 .mail-add{grid-template-columns:1fr 1fr 232px}
 @media(max-width:700px){.mail-add{grid-template-columns:1fr}}
+
+/* v61: Super User slot panel (replaces the This week tab) */
+.super-panel{margin:0 0 18px;padding:16px 18px}
+.super-panel[hidden]{display:none}
+.super-panel-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.super-panel-head h3{margin:0;font-size:15px;color:#1f2a5c}
+.super-panel-head p{margin:0;font-size:13px;color:#5a6380;flex-basis:100%}
+.super-item{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line,#e3e7f2)}
+.super-when{font-weight:600;font-size:14px;color:#1c2333}
+.super-btns{display:flex;gap:8px;flex-wrap:wrap}
+.super-pick{appearance:none;border:1px solid #cfc3f5;background:#faf8ff;color:#4c2fa3;border-radius:10px;padding:8px 12px;font:600 13px/1 inherit;font-family:inherit;cursor:pointer}
+.super-pick:hover:not(:disabled){background:#efe9ff}
+.super-pick.is-on{background:#4c2fa3;color:#fff;border-color:#4c2fa3}
+.super-pick:disabled{opacity:.55;cursor:not-allowed}
+.super-pick:focus-visible{outline:2px solid #2f45ff;outline-offset:2px}
