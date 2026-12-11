@@ -101,9 +101,9 @@
     const users=new Set(booked.map(r=>String(r.email||r.user||'').toLowerCase())).size;
     const blocks=Object.values(state).filter(r=>r.status==='maintenance'&&r.date>=td).length;
     stats.innerHTML=[['Sessions today',today.length],['Next 7 days',next.length+today.length],['Total bookings',booked.length],['Users',users],['Upcoming blocks',blocks]].map(([l,n])=>`<div class="dash-stat"><b>${n}</b><span>${l}</span></div>`).join('');
-    const row=r=>`<div class="dash-row"><span class="dash-time">${SLOT_LABELS[r.slot]}</span><div><b>${esc(instrumentName(r.instr))}</b><small>${esc(r.user)} · ${esc(r.pi)}</small></div></div>`;
+    const row=r=>`<div class="dash-row"><span class="dash-time">${SLOT_LABELS[r.slot].replace(' – ','<br>– ')}</span><div class="dash-who"><b>${esc(r.user||'Unnamed user')}</b><span class="dash-instr">${esc(instrumentName(r.instr))}</span>${r.pi?`<small>PI: ${esc(r.pi)}</small>`:''}</div></div>`;
     $('dashToday').innerHTML=today.length?today.map(row).join(''):'<p class="dash-empty">No sessions today.</p>';
-    $('dashUpcoming').innerHTML=next.length?next.slice(0,8).map(r=>`<div class="dash-row"><span class="dash-time">${new Date(r.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}<br>${SLOT_LABELS[r.slot].split(' – ')[0]}</span><div><b>${esc(instrumentName(r.instr))}</b><small>${esc(r.user)} · ${esc(r.pi)}</small></div></div>`).join('')+(next.length>8?`<p class="dash-empty">+ ${next.length-8} more in Current Bookings</p>`:''):'<p class="dash-empty">Nothing booked in the next 7 days.</p>';
+    $('dashUpcoming').innerHTML=next.length?next.slice(0,8).map(r=>`<div class="dash-row"><span class="dash-time">${new Date(r.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}<br>${SLOT_LABELS[r.slot].split(' – ')[0]}</span><div class="dash-who"><b>${esc(r.user||'Unnamed user')}</b><span class="dash-instr">${esc(instrumentName(r.instr))}</span>${r.pi?`<small>PI: ${esc(r.pi)}</small>`:''}</div></div>`).join('')+(next.length>8?`<p class="dash-empty">+ ${next.length-8} more in Current Bookings</p>`:''):'<p class="dash-empty">Nothing booked in the next 7 days.</p>';
   }
   async function loadDashPolls(){
     const el=$('dashPolls');if(!el)return;

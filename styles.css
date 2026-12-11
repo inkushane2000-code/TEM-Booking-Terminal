@@ -1218,3 +1218,8 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
   .op-row-actions{justify-content:flex-start}
   .nav .nav-count{display:none !important}
 }
+.dash-who{display:flex;flex-direction:column;gap:1px;min-width:0}
+.dash-who b{font-size:14px;color:var(--ink)}
+.dash-instr{font-size:12.5px;font-weight:600;color:#1a3a9e}
+.dash-who small{margin-top:0;color:var(--muted)}
+.dash-time{min-width:84px;text-align:left}
