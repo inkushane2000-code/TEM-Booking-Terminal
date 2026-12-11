@@ -341,8 +341,7 @@
   function renderSchedule(){
     const body=document.getElementById('schedBody');body.innerHTML='';const d=addDays(weekStart,selectedDayIdx),dISO=iso(d);
     const banner=document.getElementById('holidayBanner');if(banner){banner.hidden=!holidays[dISO];banner.innerHTML=holidays[dISO]?`<b>${esc(d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}))} is an IISc holiday — ${esc(holidays[dISO])}.</b> The facility is closed and slots can't be booked.`:'';}
-    for(const slot of SLOT_ORDER){const tr=document.createElement('tr'),time=document.createElement('td');time.className='timecol';time.textContent=SLOT_LABELS[slot].replace(' – ','–');tr.appendChild(time);
-      if(slot===6&&DASHBOARD_INSTRUMENTS.every(i=>effectiveStatus(i.key,dISO,6).status==='reserved')){tr.classList.add('lunch-row');const td=document.createElement('td');td.colSpan=DASHBOARD_INSTRUMENTS.length;td.innerHTML='<div class="lunch-band" role="note">Lunch break</div>';tr.appendChild(td);body.appendChild(tr);continue;}
+    for(const slot of SLOT_ORDER){const tr=document.createElement('tr'),time=document.createElement('td');time.className='timecol';time.textContent=SLOT_LABELS[slot].replace(' – ','–');if(slot===6){const tag=document.createElement('span');tag.className='lunch-tag';tag.textContent='Lunch';time.appendChild(tag);}tr.appendChild(time);
       DASHBOARD_INSTRUMENTS.forEach(instr=>{const td=document.createElement('td'),rec=effectiveStatus(instr.key,dISO,slot),[txt,cls]=statusLabel(rec.status),div=document.createElement('button');div.type='button';div.className='slot '+cls;
         const selectedSlots=getForm().slots,selected=document.getElementById('fInstrument').value===instr.key&&selectedDate()===dISO&&selectedSlots.includes(slot);if(selected)div.classList.add('slot-selected');
         if(rec.status==='booked')div.innerHTML='<div>Booked</div><div class="stime">'+esc(rec.user||'Reserved')+'</div>';
@@ -421,7 +420,7 @@
   function renderSlotChips(){
     const wrap=document.getElementById('slotChips'),select=document.getElementById('fSlot');if(!wrap)return;
     const f=getForm(),open=isBookingWindowOpen(),q=piState.status==='match'?piQuota(f.date):null,capped=q&&f.slots.length>=q.left;
-    wrap.innerHTML=SLOT_ORDER.filter(sl=>!(sl===6&&effectiveStatus(f.instr,f.date,6).status==='reserved')).map(slot=>{const label=SLOT_LABELS[slot];
+    wrap.innerHTML=SLOT_ORDER.map(slot=>{const label=SLOT_LABELS[slot];
       const rec=effectiveStatus(f.instr,f.date,slot),st=rec.status,can=bookableFor(rec,f.userType),on=select.options[slot]?.selected,ok=can&&open&&!(capped&&!on);
       const why=!open?'Booking window closed':st==='external'&&!can?'External (non-IISc) users only':!can?statusLabel(st)[0]:capped?'PI limit reached':'';
       return `<button type="button" class="slot-chip${on?' is-on':''}" data-slot="${slot}" aria-pressed="${on?'true':'false'}"${ok||on?'':' disabled'} title="${esc(why)}">${label.replace(' – ','–')}</button>`;

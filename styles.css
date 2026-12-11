@@ -1261,3 +1261,6 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .lunch-band{display:flex;align-items:center;justify-content:center;min-height:38px;border-radius:12px;font-weight:700;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:#8a5a00;background:repeating-linear-gradient(135deg,#fff7e3 0 8px,#fdeec6 8px 16px);border:1px dashed #f0d58a}
 .lunch-row .timecol{color:#8a5a00}
 .legend-dot.slot-lunch{background:repeating-linear-gradient(135deg,#fff7e3 0 3px,#fdeec6 3px 6px) !important;border:1px solid #f0d58a}
+
+/* ---- v53: small Lunch tag next to 12:30-1:30 PM ---- */
+.lunch-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font:700 10.5px/1.6 Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#8a5a00;background:#fff3d1;border:1px solid #f0d58a;vertical-align:middle}
