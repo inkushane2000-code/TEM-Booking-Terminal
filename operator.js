@@ -68,6 +68,42 @@
     renderOperator();
   }
 
+  // ---------------------------------------------------------------- users, counts, tabs
+  function renderUsers(){
+    const wrap=$('userList');if(!wrap)return;
+    const q=($('userSearch')?.value||'').trim().toLowerCase(),map=new Map();
+    Object.values(state).filter(r=>r.status==='booked').forEach(r=>{
+      const key=String(r.email||r.user||'').toLowerCase();
+      const u=map.get(key)||{name:r.user,email:r.email,phone:r.phone,institution:r.institution,userType:r.userType,pis:new Set(),count:0,last:''};
+      u.count++;if(r.pi)u.pis.add(r.pi);
+      if(r.date>=u.last){u.last=r.date;u.name=r.user||u.name;u.phone=r.phone||u.phone;u.institution=r.institution||u.institution;u.userType=r.userType||u.userType;}
+      map.set(key,u);
+    });
+    let users=[...map.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+    if(q)users=users.filter(u=>[u.name,u.email,u.phone,u.institution,[...u.pis].join(' ')].join(' ').toLowerCase().includes(q));
+    wrap.innerHTML=users.length?`<div class="user-row user-head"><span>User</span><span>Phone</span><span>Institution</span><span>PI</span><span>Bookings</span></div>`+users.map(u=>`<div class="user-row"><div class="user-main"><b>${esc(u.name)}</b>${u.email?`<a class="user-sub" href="mailto:${esc(u.email)}">${esc(u.email)}</a>`:''}</div><span>${esc(u.phone||'—')}</span><span>${esc(u.institution||'—')}${u.userType==='external'?' <span class="ext-tag">External</span>':''}</span><span>${[...u.pis].map(esc).join(', ')||'—'}</span><span class="user-count">${u.count}</span></div>`).join(''):`<div class="empty-state">${q?'No users match your search.':'No users yet — they appear here once they have a booking.'}</div>`;
+    return users.length;
+  }
+  function setCount(id,n){const el=$(id);if(!el)return;el.textContent=n;el.hidden=!n;}
+  function renderOperator(){
+    renderBookingsList();
+    const booked=Object.values(state).filter(r=>r.status==='booked').length;
+    setCount('navCountBookings',booked);setCount('navCountUsers',renderUsers()||0);
+  }
+  const TABS=['bookings','users','slots','holidays','pis'];
+  function showTab(name,push=true){
+    if(!TABS.includes(name))name='bookings';
+    TABS.forEach(t=>{
+      const on=t===name,btn=$('tabbtn-'+t);
+      $('tab-'+t).hidden=!on;btn.classList.toggle('active',on);btn.setAttribute('aria-selected',String(on));
+      if(on)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
+    });
+    if(push&&location.hash!=='#'+name)history.replaceState(null,'','#'+name);
+    if(name==='holidays')renderHolidayAdmin();
+    if(name==='pis')loadPiAdmin();
+    window.scrollTo(0,0);
+  }
+
   // ---------------------------------------------------------------- sign in / sign out
   function resetIdleTimer(){clearTimeout(idleTimer);idleTimer=setTimeout(()=>forceLogout('Signed out after 30 minutes of inactivity.'),IDLE_LIMIT_MS);}
   function showLogin(message){
@@ -78,10 +114,12 @@
   }
   async function showConsole(user){
     remoteUser=user;remoteReady=true;
-    $('opUserEmail').textContent=user.email||'';
+    const who=(user.email||'').split('@')[0]||'Operator';
+    $('opUserEmail').textContent=user.email||'';$('opUserName').textContent=who;
+    $('opAvatar').textContent=(who.match(/[a-z0-9]/gi)||['?']).slice(0,2).join('').toUpperCase();
     $('opLogin').hidden=true;$('opConsole').hidden=false;
     await refreshOperatorData();
-    loadPiAdmin();renderHolidayAdmin();
+    showTab(location.hash.slice(1),false);
     clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(!document.hidden)refreshOperatorData().catch(e=>console.error('Refresh failed',e));},30000);
     resetIdleTimer();
   }
@@ -89,7 +127,7 @@
   function forceLogout(message){
     clearInterval(refreshTimer);clearTimeout(idleTimer);
     remoteUser=null;remoteReady=false;holidays={};Object.keys(state).forEach(k=>delete state[k]);
-    ['operatorBookings','piDirectoryList','holidayList','holidaySyncStatus'].forEach(id=>{const el=$(id);if(el)el.innerHTML='';});
+    ['operatorBookings','userList','piDirectoryList','holidayList','holidaySyncStatus'].forEach(id=>{const el=$(id);if(el)el.innerHTML='';});
     ['operatorBookingModal','piModal'].forEach(id=>$(id).classList.remove('show'));
     operatorClient?.auth.signOut();
     showLogin(message);
@@ -113,7 +151,7 @@
   }
 
   let editingOperatorBookingKey=null;
-  function renderOperator(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const rows=Object.entries(state).filter(([,r])=>r.status==='booked').sort((a,b)=>a[1].date.localeCompare(b[1].date)||a[1].slot-b[1].slot);wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span>${r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
+  function renderBookingsList(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const rows=Object.entries(state).filter(([,r])=>r.status==='booked').sort((a,b)=>a[1].date.localeCompare(b[1].date)||a[1].slot-b[1].slot);wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span>${r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
   function openOperatorBooking(key=null){editingOperatorBookingKey=key;const r=key?state[key]:null;document.getElementById('operatorBookingTitle').textContent=r?'Edit Booking':'Add Booking';document.getElementById('opUser').value=r?.user||'';document.getElementById('opPi').value=r?.pi||'';document.getElementById('opEmail').value=r?.email||'';document.getElementById('opDateEdit').value=r?.date||iso(weekStart);document.getElementById('opSlotEdit').value=String(r?.slot??0);document.getElementById('opInstrumentEdit').value=r?.instr||'TEM';document.getElementById('operatorBookingModal').classList.add('show');}
   async function adminBookingRequest(action,booking){
     if(!operatorClient)throw new Error('Booking service is not available');
@@ -307,7 +345,15 @@
   // ---------------------------------------------------------------- start
   renderOptions();
   $('opLoginForm').addEventListener('submit',signIn);
-  $('opLogout').addEventListener('click',()=>forceLogout('You have signed out.'));
+  document.querySelectorAll('[data-logout]').forEach(b=>b.addEventListener('click',()=>forceLogout('You have signed out.')));
+  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+  $('opConsole').querySelector('.nav').addEventListener('keydown',e=>{
+    const i=TABS.indexOf(document.activeElement?.dataset?.tab);if(i<0)return;
+    const next=e.key==='ArrowDown'||e.key==='ArrowRight'?i+1:e.key==='ArrowUp'||e.key==='ArrowLeft'?i-1:null;
+    if(next===null)return;e.preventDefault();const t=TABS[(next+TABS.length)%TABS.length];$('tabbtn-'+t).focus();showTab(t);
+  });
+  window.addEventListener('hashchange',()=>{if(remoteReady)showTab(location.hash.slice(1),false);});
+  $('userSearch').addEventListener('input',renderUsers);
   ['click','keydown','pointerdown'].forEach(ev=>document.addEventListener(ev,()=>{if(remoteReady)resetIdleTimer();},{passive:true}));
   document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal-overlay.show').forEach(m=>m.classList.remove('show'));});
   document.querySelectorAll('.modal-overlay .modal-box').forEach(box=>{box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');});
