@@ -2,6 +2,9 @@
   const SUPABASE_URL='https://feyaopefxbyhglbkqsch.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY='sb_publishable_uUmsgX_dU7t2iZx8xAcv2Q_LmauaxOI';
   const supabaseClient=window.supabase?.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+  // Operators sign in with their own Supabase account on a separate client, so student (anonymous) sessions are untouched.
+  // The session lives in sessionStorage and ends when the tab closes.
+  const operatorClient=window.supabase?.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:'em-operator-auth',storage:window.sessionStorage,autoRefreshToken:true,persistSession:true}});
   let remoteUser=null;
   let remoteReady=false;
   let remoteChannel=null;
@@ -34,21 +37,25 @@
   function dateOnly(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate());}
   function iso(d){return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;}
   function addDays(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return dateOnly(x);}
-  function mondayOfNextWeek(d=new Date()){const today=dateOnly(d);const day=today.getDay();const daysUntilNextMonday=day===1?7:(8-day)%7||7;return addDays(today,daysUntilNextMonday);}
-  function upcomingMonday(d=new Date()){return addDays(mondayOfNextWeek(d),0);}
+  // The facility runs on India Standard Time; compute "today" and window instants in IST regardless of the browser's timezone.
+  const IST_OFFSET=330*60000;
+  function istToday(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).split('-').map(Number);return new Date(p[0],p[1]-1,p[2]);}
+  function istInstant(d,h,m){return new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate(),h,m)-IST_OFFSET);}
+  function mondayOfNextWeek(d=istToday()){const today=dateOnly(d);const day=today.getDay();const daysUntilNextMonday=day===1?7:(8-day)%7||7;return addDays(today,daysUntilNextMonday);}
+  function upcomingMonday(d=istToday()){return addDays(mondayOfNextWeek(d),0);}
   function bookingWindow(){
-    // Window: Friday 12:00 → Sunday 11:00. Find the most recent Friday noon at or before now.
-    const now=new Date(), today=dateOnly(now);
-    const open=new Date(today); open.setDate(open.getDate()-((today.getDay()+2)%7)); open.setHours(12,0,0,0);
-    if(now<open) open.setDate(open.getDate()-7); // Friday morning: last window started a week ago
-    const close=new Date(open); close.setDate(close.getDate()+2); close.setHours(11,0,0,0);
+    // Window: Friday 12:00 IST → Sunday 11:00 IST. Find the most recent Friday noon at or before now.
+    const now=new Date(),DAY=864e5,today=istToday();
+    let open=istInstant(addDays(today,-((today.getDay()+2)%7)),12,0);
+    if(now<open) open=new Date(open.getTime()-7*DAY); // Friday morning: last window started a week ago
+    let close=new Date(open.getTime()+47*36e5);
     if(now<=close) return {open,close,active:true};
-    open.setDate(open.getDate()+7); close.setDate(close.getDate()+7);
+    open=new Date(open.getTime()+7*DAY); close=new Date(close.getTime()+7*DAY);
     return {open,close,active:false};
   }
   function targetWeek(){return upcomingMonday();}
   function bookingCycleWeek(){
-    const today=dateOnly(new Date()),day=today.getDay();
+    const today=istToday(),day=today.getDay();
     return addDays(today,day===0?1:1-day);
   }
   let weekStart=targetWeek();
@@ -89,6 +96,8 @@
     if(other) return {status:'restricted',by:other.key};
     return own||{status:'available'};
   }
+  // Neutralise spreadsheet formulas (=, +, -, @) in exported text so Excel does not execute user-typed content.
+  function csvSafe(v){const t=String(v??'');return /^[=+\-@\t\r]/.test(t)?"'"+t:t;}
   function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}
   function profile(){return JSON.parse(localStorage.getItem(PROFILE_KEY)||'{}');}
   function saveProfile(p){localStorage.setItem(PROFILE_KEY,JSON.stringify(p));}
@@ -252,7 +261,7 @@
     const b=bookingWindow(), el=document.getElementById('windowBanner');
     if(b.active){el.className='window-banner window-open';el.innerHTML='<b>Booking window is OPEN.</b> You can book the upcoming week now. Slots are first-come, first-served.';}
     else {
-      const next=new Date(b.open); const text=next.toLocaleString('en-IN',{weekday:'long',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+      const next=new Date(b.open); const text=next.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',weekday:'long',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' IST';
       el.className='window-banner window-closed';el.innerHTML=`<b>Booking window is closed.</b> The next window opens <b>${text}</b>. You can view the upcoming week, but booking is disabled until Friday noon.`;
     }
     renderCountdown(b);
@@ -271,7 +280,7 @@
     const body=document.getElementById('schedBody');body.innerHTML='';const d=addDays(weekStart,selectedDayIdx),dISO=iso(d);
     const banner=document.getElementById('holidayBanner');if(banner){banner.hidden=!holidays[dISO];banner.innerHTML=holidays[dISO]?`<b>${esc(d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}))} is an IISc holiday — ${esc(holidays[dISO])}.</b> The facility is closed and slots can't be booked.`:'';}
     for(let slot=0;slot<SLOT_LABELS.length;slot++){const tr=document.createElement('tr'),time=document.createElement('td');time.className='timecol';time.textContent=SLOT_LABELS[slot].replace(' – ','–');tr.appendChild(time);
-      DASHBOARD_INSTRUMENTS.forEach(instr=>{const td=document.createElement('td'),rec=effectiveStatus(instr.key,dISO,slot),[txt,cls]=statusLabel(rec.status),div=document.createElement('div');div.className='slot '+cls;
+      DASHBOARD_INSTRUMENTS.forEach(instr=>{const td=document.createElement('td'),rec=effectiveStatus(instr.key,dISO,slot),[txt,cls]=statusLabel(rec.status),div=document.createElement('button');div.type='button';div.className='slot '+cls;
         const selectedSlots=getForm().slots,selected=document.getElementById('fInstrument').value===instr.key&&selectedDate()===dISO&&selectedSlots.includes(slot);if(selected)div.classList.add('slot-selected');
         if(rec.status==='booked')div.innerHTML='<div>Booked</div><div class="stime">'+esc(rec.user||'Reserved')+'</div>';
         else if(rec.status==='reserved')div.innerHTML='<div>Reserved for Super Users</div>';
@@ -280,8 +289,12 @@
         else if(rec.status==='maintenance')div.innerHTML='<div>Maintenance</div><div class="stime">Facility hold</div>';
         else if(rec.status==='administrative')div.innerHTML='<div>Administrative Break</div><div class="stime">Booking unavailable</div>';
         else if(rec.status==='external')div.innerHTML='<div>External users only</div><div class="stime">Non-IISc users</div>';
-        else div.innerHTML='<div>'+txt+'</div>';
-        if(bookableFor(rec)&&isBookingWindowOpen())div.onclick=()=>{document.getElementById('fInstrument').value=instr.key;document.getElementById('fDate').value=dISO;const slotOption=document.getElementById('fSlot').options[slot];slotOption.selected=!slotOption.selected;renderAll();};
+        else div.innerHTML='<div>'+(selected?'✓ Selected':txt)+'</div>';
+        const canPick=bookableFor(rec)&&isBookingWindowOpen();
+        const dayLabel=d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+        div.setAttribute('aria-label',`${instr.name}, ${dayLabel}, ${SLOT_LABELS[slot]}: ${selected?'Selected':canPick?'Available':(rec.status==='available'?'Booking window closed':txt)}`);
+        if(canPick)div.setAttribute('aria-pressed',selected?'true':'false');else div.setAttribute('aria-disabled','true');
+        if(canPick)div.onclick=()=>{document.getElementById('fInstrument').value=instr.key;document.getElementById('fDate').value=dISO;const slotOption=document.getElementById('fSlot').options[slot];slotOption.selected=!slotOption.selected;renderAll();};
         td.appendChild(div);tr.appendChild(td);});body.appendChild(tr);}
   }
   // ---- PI directory and per-PI limits (enforced in the database; mirrored here for feedback) ----
@@ -358,6 +371,11 @@
     else if(f.userType==='external')el.innerHTML='<b>External user</b> — you can also book Monday &amp; Tuesday 4:00–5:00 PM.';
     else el.innerHTML='IISc users are internal. Users from any other institution are external and can also book Monday &amp; Tuesday 4:00–5:00 PM.';
   }
+  function renderMobileBar(f){
+    const bar=document.getElementById('mobileBar');if(!bar)return;
+    const n=f.slots.length;bar.hidden=!n;
+    if(n)document.getElementById('mobileBarText').textContent=`${n} slot${n===1?'':'s'} · ${instrumentName(f.instr)} · ${new Date(f.date+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}`;
+  }
   function renderStatus(){
     renderSlotChips();renderUserTypeHint(getForm());
     const f=getForm(),records=f.slots.map(slot=>effectiveStatus(f.instr,f.date,slot)),pill=document.getElementById('statusPill'),btn=document.getElementById('btnBook');
@@ -377,6 +395,7 @@
     else {pill.className='status-pill status-taken';html='One or more selected slots are already booked';}
     pill.innerHTML='<span>'+html+'</span>';const piBlocked=piState.status==='ambiguous'||piState.status==='loading'||(piState.status==='match'&&f.slots.length>piQuota(f.date).left);
     renderPiMatch();
+    renderMobileBar(f);
     btn.disabled=!remoteReady||!isBookingWindowOpen()||!validForm(f)||!f.slots.length||piBlocked||!records.every(rec=>bookableFor(rec,f.userType));
   }
   function renderIdentity(){const p=profile();['fUserName','fPiName','fPhone','fEmail','fDepartment','fInstitution','fSpecimen'].forEach(id=>{const el=document.getElementById(id);if(!el.value&&p[id])el.value=p[id];});const name=document.getElementById('fUserName').value.trim()||'Guest';document.getElementById('userNameChip').textContent=name;document.getElementById('userAvatar').textContent=(name.match(/\b\w/g)||['?']).slice(0,2).join('').toUpperCase();}
@@ -387,7 +406,7 @@
     wrap.querySelectorAll('.cancel-btn').forEach(b=>b.onclick=()=>cancelBooking(b.dataset.key));
   }
   const SLOT_STARTS=[[9,30],[10,30],[11,30],[14,0],[15,0],[16,0]];
-  function slotStart(r){const d=new Date(r.date+'T00:00:00'),[h,m]=SLOT_STARTS[r.slot]||[0,0];d.setHours(h,m,0,0);return d;}
+  function slotStart(r){const [y,mo,da]=r.date.split('-').map(Number),[h,m]=SLOT_STARTS[r.slot]||[0,0];return new Date(Date.UTC(y,mo-1,da,h,m)-IST_OFFSET);}
   async function cancelBooking(k){
     const r=state[k];if(!r)return;
     if(slotStart(r)<=new Date()){showToast('This session has already started. Please contact the facility.');return;}
@@ -408,10 +427,10 @@
   let editingOperatorBookingKey=null;
   function renderOperator(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const rows=Object.entries(state).filter(([,r])=>r.status==='booked').sort((a,b)=>a[1].date.localeCompare(b[1].date)||a[1].slot-b[1].slot);wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span>${r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
   function openOperatorBooking(key=null){editingOperatorBookingKey=key;const r=key?state[key]:null;document.getElementById('operatorBookingTitle').textContent=r?'Edit Booking':'Add Booking';document.getElementById('opUser').value=r?.user||'';document.getElementById('opPi').value=r?.pi||'';document.getElementById('opEmail').value=r?.email||'';document.getElementById('opDateEdit').value=r?.date||iso(weekStart);document.getElementById('opSlotEdit').value=String(r?.slot??0);document.getElementById('opInstrumentEdit').value=r?.instr||'TEM';document.getElementById('operatorBookingModal').classList.add('show');}
-  async function adminBookingRequest(action,booking,password=sessionStorage.getItem('em_operator_password')){
-    if(!supabaseClient)throw new Error('Booking service is not available');
-    const {data:{session}}=await supabaseClient.auth.getSession();
-    if(!session?.access_token)throw new Error('Supabase session is not ready');
+  async function adminBookingRequest(action,booking){
+    if(!operatorClient)throw new Error('Booking service is not available');
+    const {data:{session}}=await operatorClient.auth.getSession();
+    if(!session?.access_token){const error=new Error('Please sign in to the Operator Console.');error.status=401;throw error;}
     const response=await fetch(SUPABASE_URL+'/functions/v1/admin-booking',{
       method:'POST',
       headers:{
@@ -419,13 +438,13 @@
         apikey:SUPABASE_PUBLISHABLE_KEY,
         Authorization:`Bearer ${session.access_token}`
       },
-      body:JSON.stringify({action,password,booking})
+      body:JSON.stringify({action,booking})
     });
     const result=await response.json().catch(()=>({}));
     if(response.status===401){
       sessionStorage.removeItem('em_operator_unlocked');
-      sessionStorage.removeItem('em_operator_password');
-      const error=new Error('Incorrect Operator Console password.');error.status=401;throw error;
+      operatorClient?.auth.signOut();
+      const error=new Error('Operator access denied or expired. Please sign in again.');error.status=401;throw error;
     }
     if(!response.ok)throw new Error(result.error||`Admin booking request failed (${response.status})`);
     return result;
@@ -507,31 +526,35 @@
   function showToast(msg){const t=document.getElementById('toast');document.getElementById('toastMsg').textContent=msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),3200);}
   function switchView(view){
     if(view==='operator'&&!ensureAdminAccess())return;
-    const views=['dashboard','bookings','operator','instruments','forms','guidelines','support'];views.forEach(v=>{const el=document.getElementById(v+'View');if(el)el.style.display=v===view?'block':'none';});document.querySelectorAll('.nav-item').forEach(i=>i.classList.remove('active'));const target=document.querySelector(`.nav-item[data-view="${view}"]`);if(target)target.classList.add('active');if(view==='bookings')renderBookings();if(view==='operator'){renderOperator();loadPiAdmin();renderHolidayAdmin();}window.scrollTo({top:0,behavior:'smooth'});
+    const views=['dashboard','bookings','operator','instruments','forms','guidelines','support'];views.forEach(v=>{const el=document.getElementById(v+'View');if(el)el.style.display=v===view?'block':'none';});document.querySelectorAll('.nav-item').forEach(i=>{i.classList.remove('active');i.removeAttribute('aria-current');});const target=document.querySelector(`.nav-item[data-view="${view}"]`);if(target){target.classList.add('active');target.setAttribute('aria-current','page');}if(view==='bookings')renderBookings();if(view==='operator'){renderOperator();loadPiAdmin();renderHolidayAdmin();}window.scrollTo({top:0,behavior:'smooth'});
   }
   function ensureAdminAccess(){
     if(sessionStorage.getItem('em_operator_unlocked')==='true')return true;
     document.getElementById('adminLockModal').classList.add('show');
-    document.getElementById('adminPassword').focus();
+    document.getElementById('adminEmail').focus();
     return false;
   }
-  // The password is checked by the admin-booking Edge Function; it is never stored in this file.
+  // Operator sign-in: a Supabase account whose profile role is operator/admin. The admin-booking
+  // function re-checks that role on every request; nothing secret lives in this file.
   async function unlockOperator(){
-    const input=document.getElementById('adminPassword'),button=document.getElementById('adminUnlock'),password=input.value;
+    const emailInput=document.getElementById('adminEmail'),input=document.getElementById('adminPassword'),button=document.getElementById('adminUnlock');
+    const email=emailInput.value.trim(),password=input.value;
+    if(!email){emailInput.focus();return;}
     if(!password){input.focus();return;}
-    if(!remoteReady){showToast('Booking service is not connected yet. Please try again in a moment.');return;}
+    if(!operatorClient){showToast('Booking service is not available. Please reload the page.');return;}
     button.disabled=true;
     try{
-      await adminBookingRequest('verify',null,password);
+      const {error}=await operatorClient.auth.signInWithPassword({email,password});
+      if(error){const e=new Error('Incorrect email or password.');e.status=401;throw e;}
+      await adminBookingRequest('verify');
       sessionStorage.setItem('em_operator_unlocked','true');
-      sessionStorage.setItem('em_operator_password',password);
       input.value='';
       document.getElementById('adminLockModal').classList.remove('show');
       switchView('operator');
       refreshRemoteBookings().catch(error=>console.error('Operator booking refresh failed',error));
     }catch(error){
       input.value='';
-      showToast(error.status===401?'Incorrect Operator Console password.':(error.message||'Could not verify the password.'));
+      showToast(error.status===401?(error.message||'Incorrect email or password.'):(error.message||'Could not sign in.'));
       input.focus();
     }finally{
       button.disabled=false;
@@ -549,7 +572,7 @@
     const f=getForm();if(!isBookingWindowOpen()){showToast('Booking is open from Friday noon to Sunday 11 AM.');return;}if(!validForm(f)||!f.slots.length){showToast('Please select at least one time slot and complete all required booking details.');return;}if(!fileInput.files?.length){pendingBooking=f;showAttachModal();return;}
     const records=f.slots.map(slot=>effectiveStatus(f.instr,f.date,slot));if(!records.every(rec=>bookableFor(rec,f.userType))){showToast('One or more selected slots were just taken. Please choose available slots.');renderAll();return;}
     const file=fileInput.files[0];
-    const btn=document.getElementById('btnBook');btn.disabled=true;btn.textContent='Saving booking…';
+    const btn=document.getElementById('btnBook');btn.disabled=true;btn.classList.add('is-loading');btn.setAttribute('aria-busy','true');btn.textContent='Saving booking…';
     try{
       const remote=await createRemoteBookings(f,file),bookings=f.slots.map(slot=>{const result=remote.find(row=>row.slot===slot),id=result?.id||'EM-'+new Date().getFullYear()+'-'+Math.random().toString(36).slice(2,8).toUpperCase();state[keyFor(f.instr,f.date,slot)]={status:'booked',id,user:f.user,pi:f.pi,phone:f.phone,email:f.email,institution:f.institution,department:f.department,userType:f.userType,specimen:f.specimen,instr:f.instr,date:f.date,slot,form:file.name,formPath:result?.formPath,createdAt:result?.createdAt||new Date().toISOString(),remoteId:result?.remoteId};save();return {...f,id,slot};});resetAttachment();pendingBooking=null;renderAll();renderBookings();renderOperator();showConfirmation(bookings);refreshPiUsage();loadPiDirectory();
     }catch(error){
@@ -560,21 +583,32 @@
       showToast(cleanDbError(error.message).replace(/^HOLIDAY:\s*/,'')||'Booking could not be saved. Please try again.');
       if(/^PI_/.test(error?.message||''))lookupPi();
     }
-    finally{btn.textContent='Confirm Booking';renderStatus();}
+    finally{pendingBooking=null;btn.classList.remove('is-loading');btn.removeAttribute('aria-busy');btn.textContent='Confirm Booking';renderStatus();}
   };
 
   function showConfirmation(bookings){const first=bookings[0];document.getElementById('confirmText').innerHTML=`<b>${bookings.length} slot${bookings.length===1?'':'s'} confirmed</b><br>${instrumentName(first.instr)}<br>${new Date(first.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}<br><br>${bookings.map(booking=>`${SLOT_LABELS[booking.slot]} — <span class="mono">${esc(booking.id)}</span>`).join('<br>')}<br><br><b>PI:</b> ${esc(first.pi)}<br><b>User:</b> ${esc(first.user)}`;document.getElementById('confirmModal').classList.add('show');}
   document.getElementById('confirmClose').onclick=()=>document.getElementById('confirmModal').classList.remove('show');
 
+  // Keyboard access: div-based nav items and link cards behave as buttons (Tab, Enter, Space).
+  document.querySelectorAll('.nav-item,.ql-item').forEach(el=>{
+    el.setAttribute('role','button');el.tabIndex=0;
+    el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click();}});
+  });
+  document.querySelector('.nav-item.active')?.setAttribute('aria-current','page');
+  // Modals: dialog semantics and Esc to close.
+  document.querySelectorAll('.modal-overlay .modal-box').forEach(box=>{box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');const h=box.querySelector('h3');if(h){h.id=h.id||'dlg-'+Math.random().toString(36).slice(2,8);box.setAttribute('aria-labelledby',h.id);}});
+  document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;document.querySelectorAll('.modal-overlay.show').forEach(m=>m.classList.remove('show'));pendingBooking=null;});
   document.querySelectorAll('.nav-item').forEach(i=>i.addEventListener('click',()=>{const v=i.dataset.view;if(v)switchView(v);}));
   document.querySelectorAll('[data-go]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.go)));
   document.getElementById('adminUnlock').onclick=unlockOperator;
   document.getElementById('adminCancel').onclick=()=>document.getElementById('adminLockModal').classList.remove('show');
   document.getElementById('adminPassword').onkeydown=e=>{if(e.key==='Enter')unlockOperator();};
+  document.getElementById('adminEmail').onkeydown=e=>{if(e.key==='Enter')unlockOperator();};
   document.getElementById('btnAddOperatorBooking').onclick=()=>openOperatorBooking();
   document.getElementById('btnBulkExportForms').onclick=downloadBookingFormsZip;
   document.getElementById('operatorBookingSave').onclick=saveOperatorBooking;
   document.getElementById('operatorBookingCancel').onclick=()=>document.getElementById('operatorBookingModal').classList.remove('show');
+  document.getElementById('mobileBarGo').onclick=()=>document.querySelector('.book-panel').scrollIntoView({behavior:'smooth',block:'start'});
   document.getElementById('qlUserForms').onclick=()=>switchView('forms');
   document.getElementById('linkToForms').onclick=e=>{e.preventDefault();switchView('forms');};
 
@@ -588,15 +622,15 @@
   document.querySelectorAll('.form-download').forEach(btn=>btn.onclick=()=>{const kind=btn.dataset.form,blob=base64ToBlob(FORM_PDF_BASE64[kind],'application/pdf'),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=FORM_FILENAMES[kind];a.click();URL.revokeObjectURL(url);showToast((kind==='internal'?'Internal':'External')+' User Form downloaded');});
 
   const fileDrop=document.getElementById('fileDrop'),fileInput=document.getElementById('fUserForm');
-  fileInput.onchange=()=>{const has=fileInput.files?.length>0;document.getElementById('fileDropLabel').textContent=has?fileInput.files[0].name:'Choose signed Internal / External user form';fileDrop.classList.toggle('has-file',has);if(has&&pendingBooking){document.getElementById('confirmModal').classList.remove('show');document.getElementById('btnBook').click();}};
+  fileInput.onchange=()=>{const has=fileInput.files?.length>0;document.getElementById('fileDropLabel').textContent=has?fileInput.files[0].name:'Choose signed Internal / External user form';fileDrop.classList.toggle('has-file',has);if(has&&pendingBooking){pendingBooking=null;document.getElementById('confirmModal').classList.remove('show');document.getElementById('btnBook').click();}};
   function resetAttachment(){fileInput.value='';document.getElementById('fileDropLabel').textContent='Choose signed Internal / External user form';fileDrop.classList.remove('has-file');}
 
   const attachModal=document.getElementById('attachModal');
   function showAttachModal(){attachModal.classList.add('show');}
   function hideAttachModal(){attachModal.classList.remove('show');}
   document.getElementById('modalOk').onclick=()=>{hideAttachModal();fileInput.click();};
-  document.getElementById('modalGoForms').onclick=()=>{hideAttachModal();switchView('forms');};
-  attachModal.onclick=e=>{if(e.target===attachModal)hideAttachModal();};
+  document.getElementById('modalGoForms').onclick=()=>{hideAttachModal();pendingBooking=null;switchView('forms');};
+  attachModal.onclick=e=>{if(e.target===attachModal){hideAttachModal();pendingBooking=null;}};
 
   // Operator: PI directory
   let piAdminList=[],editingPiId=null;
@@ -709,7 +743,7 @@
     }
   };
   document.getElementById('opDate').value=iso(weekStart);
-  document.getElementById('btnExport').onclick=()=>{const rows=[['Booking ID','Date','Slot','Instrument','User','PI','Phone','Email','Institution','Department','User Type','Specimen','Form','Created At']];Object.values(state).filter(r=>r.status==='booked').forEach(r=>rows.push([r.id,r.date,SLOT_LABELS[r.slot],instrumentName(r.instr),r.user,r.pi,r.phone,r.email,r.institution,r.department,r.userType==='external'?'External':r.userType==='iisc'?'IISc':'',r.specimen,r.form,r.createdAt]));const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n');const blob=new Blob([csv],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='EM_Facility_Bookings.csv';a.click();URL.revokeObjectURL(url);};
+  document.getElementById('btnExport').onclick=()=>{const rows=[['Booking ID','Date','Slot','Instrument','User','PI','Phone','Email','Institution','Department','User Type','Specimen','Form','Created At']];Object.values(state).filter(r=>r.status==='booked').forEach(r=>rows.push([r.id,r.date,SLOT_LABELS[r.slot],instrumentName(r.instr),r.user,r.pi,r.phone,r.email,r.institution,r.department,r.userType==='external'?'External':r.userType==='iisc'?'IISc':'',r.specimen,r.form,r.createdAt]));const csv=rows.map(row=>row.map(v=>'"'+csvSafe(v).replaceAll('"','""')+'"').join(',')).join('\n');const blob=new Blob([csv],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='EM_Facility_Bookings.csv';a.click();URL.revokeObjectURL(url);};
 
   document.getElementById('bookingServiceRetry').onclick=()=>{
     remoteRetryAttempt=0;
