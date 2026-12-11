@@ -5,7 +5,8 @@
   // The operator signs in with their own Supabase account (profiles.role = operator/admin). The session
   // lives in sessionStorage, so closing the tab signs out, and no booking data is cached in the browser.
   const operatorClient=window.supabase?.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:'em-operator-auth',storage:window.sessionStorage,autoRefreshToken:true,persistSession:true}});
-  const SLOT_LABELS=['9:30 AM – 10:30 AM','10:30 AM – 11:30 AM','11:30 AM – 12:30 PM','2:00 PM – 3:00 PM','3:00 PM – 4:00 PM','4:00 PM – 5:00 PM'];
+  const SLOT_LABELS=['9:30 AM – 10:30 AM','10:30 AM – 11:30 AM','11:30 AM – 12:30 PM','2:00 PM – 3:00 PM','3:00 PM – 4:00 PM','4:00 PM – 5:00 PM','12:30 PM – 1:30 PM'];
+  const SLOT_ORDER=[0,1,2,6,3,4,5],slotRank=x=>SLOT_ORDER.indexOf(x);
   const WEEK_LEN=5;
   const INSTRUMENTS=[
     {key:'TEM',name:'Talos L120C'},{key:'ULTRA',name:'Leica UC7 Ultra Microtome'},{key:'QUANTA',name:'Quanta 200 SEM'},
@@ -51,7 +52,7 @@
 
   function renderOptions(){
     ['opInstrument','opInstrumentEdit'].forEach(id=>{$(id).innerHTML=INSTRUMENTS.map(i=>`<option value="${i.key}">${esc(i.name)}</option>`).join('');});
-    ['opSlot','opSlotEdit'].forEach(id=>{$(id).innerHTML=SLOT_LABELS.map((l,i)=>`<option value="${i}">${l}</option>`).join('');});
+    ['opSlot','opSlotEdit'].forEach(id=>{$(id).innerHTML=SLOT_ORDER.map(i=>`<option value="${i}">${SLOT_LABELS[i]}${i===6?' · Lunch':''}</option>`).join('');});
   }
 
   // Everything the console shows comes from the admin-booking function (plus read-only maintenance and holiday tables).
@@ -79,28 +80,61 @@
       if(r.date>=u.last){u.last=r.date;u.name=r.user||u.name;u.phone=r.phone||u.phone;u.institution=r.institution||u.institution;u.userType=r.userType||u.userType;}
       map.set(key,u);
     });
-    let users=[...map.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+    let users=[...map.values()];const ut=$('userType')?.value||'',us=$('userSort')?.value||'name';
+    if(ut)users=users.filter(u=>(u.userType==='external')===(ut==='external'));
+    users.sort(us==='count'?(a,b)=>b.count-a.count||String(a.name).localeCompare(String(b.name)):us==='recent'?(a,b)=>String(b.last).localeCompare(String(a.last)):(a,b)=>String(a.name).localeCompare(String(b.name)));
     if(q)users=users.filter(u=>[u.name,u.email,u.phone,u.institution,[...u.pis].join(' ')].join(' ').toLowerCase().includes(q));
     wrap.innerHTML=users.length?`<div class="user-row user-head"><span>User</span><span>Phone</span><span>Institution</span><span>PI</span><span>Bookings</span></div>`+users.map(u=>`<div class="user-row"><div class="user-main"><b>${esc(u.name)}</b>${u.email?`<a class="user-sub" href="mailto:${esc(u.email)}">${esc(u.email)}</a>`:''}</div><span>${esc(u.phone||'—')}</span><span>${esc(u.institution||'—')}${u.userType==='external'?' <span class="ext-tag">External</span>':''}</span><span>${[...u.pis].map(esc).join(', ')||'—'}</span><span class="user-count">${u.count}</span></div>`).join(''):`<div class="empty-state">${q?'No users match your search.':'No users yet — they appear here once they have a booking.'}</div>`;
     return users.length;
   }
   function setCount(id,n){const el=$(id);if(!el)return;el.textContent=n;el.hidden=!n;}
   function renderOperator(){
-    renderBookingsList();
+    renderBookingsList();renderDashboard();
     const booked=Object.values(state).filter(r=>r.status==='booked').length;
     setCount('navCountBookings',booked);setCount('navCountUsers',renderUsers()||0);
   }
-  const TABS=['bookings','users','slots','holidays','pis','notices','polls'];
+
+  // ---------------------------------------------------------------- dashboard + filters
+  function renderDashboard(){
+    const stats=$('dashStats');if(!stats)return;
+    const booked=Object.values(state).filter(r=>r.status==='booked'),td=iso(istToday()),wk=iso(addDays(istToday(),6));
+    const today=booked.filter(r=>r.date===td).sort((a,b)=>slotRank(a.slot)-slotRank(b.slot)),next=booked.filter(r=>r.date>td&&r.date<=wk).sort((a,b)=>a.date.localeCompare(b.date)||slotRank(a.slot)-slotRank(b.slot));
+    const users=new Set(booked.map(r=>String(r.email||r.user||'').toLowerCase())).size;
+    const blocks=Object.values(state).filter(r=>r.status==='maintenance'&&r.date>=td).length;
+    stats.innerHTML=[['Sessions today',today.length],['Next 7 days',next.length],['Total bookings',booked.length],['Users',users],['Upcoming blocks',blocks]].map(([l,n])=>`<div class="dash-stat"><b>${n}</b><span>${l}</span></div>`).join('');
+    const card=(r,showDay)=>`<div class="dash-card"><div class="dash-card-time">${showDay?'<span class="dash-card-day">'+new Date(r.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})+'</span>':''}${SLOT_LABELS[r.slot]}</div><div class="dash-who"><b>${esc(r.user||'Unnamed user')}</b><span class="dash-instr">${esc(instrumentName(r.instr))}</span>${r.pi?`<small>PI: ${esc(r.pi)}</small>`:''}</div></div>`;
+    $('dashToday').innerHTML=today.length?today.map(r=>card(r,false)).join(''):'<p class="dash-empty">No sessions today.</p>';
+    const nextAll=next;
+    $('dashUpcoming').innerHTML=nextAll.length?nextAll.map(r=>card(r,true)).join(''):'<p class="dash-empty">Nothing booked in the next 7 days.</p>';
+    $('dashTodayCount').textContent=today.length;$('dashNextCount').textContent=nextAll.length;
+  }
+  async function loadDashPolls(){
+    const el=$('dashPolls');if(!el)return;
+    try{
+      const res=await adminBookingRequest('poll-list'),open=(res.polls||[]).filter(p=>p.status==='open');
+      const box=$('dashPollsBox');box.hidden=!open.length;$('dashPollsCount').textContent=open.length;
+      el.innerHTML=open.map(p=>{const pend=(p.pending_pis||[]).length;return `<div class="dash-row"><div><b>${esc(p.question)}</b><small>${pend?pend+' lab'+(pend===1?'':'s')+' yet to vote':'All labs have voted'}</small></div></div>`;}).join('')+'<button type="button" class="link-btn" data-tab="polls">Manage polls</button>';
+      el.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+    }catch(e){$('dashPollsBox').hidden=true;}
+  }
+  ['bkSearch','bkInstr','bkRange','bkSort'].forEach(id=>{const el=$(id);if(el)el.addEventListener(id==='bkSearch'?'input':'change',renderBookingsList);});
+  ['userType','userSort'].forEach(id=>{const el=$(id);if(el)el.addEventListener('change',renderUsers);});
+  if($('bkInstr'))$('bkInstr').insertAdjacentHTML('beforeend',INSTRUMENTS.map(i=>`<option value="${i.key}">${esc(i.name)}</option>`).join(''));
+  if($('dashAdd'))$('dashAdd').addEventListener('click',()=>$('btnAddOperatorBooking').click());
+  const TABS=['dashboard','bookings','users','slots','holidays','pis','superusers','mail','notices','polls'];
   function showTab(name,push=true){
-    if(!TABS.includes(name))name='bookings';
+    if(!TABS.includes(name))name='dashboard';
     TABS.forEach(t=>{
       const on=t===name,btn=$('tabbtn-'+t);
       $('tab-'+t).hidden=!on;btn.classList.toggle('active',on);btn.setAttribute('aria-selected',String(on));
       if(on)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
     });
     if(push&&location.hash!=='#'+name)history.replaceState(null,'','#'+name);
+    if(name==='dashboard')loadDashPolls();
     if(name==='holidays')renderHolidayAdmin();
     if(name==='pis')loadPiAdmin();
+    if(name==='superusers')loadSuperUsers();
+    if(name==='mail')loadMail();
     if(name==='notices')loadNotices();
     if(name==='polls')loadPolls();
     window.scrollTo(0,0);
@@ -276,7 +310,7 @@
   }
 
   let editingOperatorBookingKey=null;
-  function renderBookingsList(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const rows=Object.entries(state).filter(([,r])=>r.status==='booked').sort((a,b)=>a[1].date.localeCompare(b[1].date)||a[1].slot-b[1].slot);wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span>${r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
+  function renderBookingsList(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const all=Object.entries(state).filter(([,r])=>r.status==='booked'),fq=($('bkSearch')?.value||'').trim().toLowerCase(),fi=$('bkInstr')?.value||'',fr=$('bkRange')?.value||'all',fs=$('bkSort')?.value||'asc',td=iso(istToday()),wk=iso(addDays(istToday(),6));let rows=all.filter(([,r])=>(!fi||r.instr===fi)&&(!fq||[r.id,r.user,r.pi,r.email,r.institution].join(' ').toLowerCase().includes(fq))&&(fr==='all'||(fr==='upcoming'&&r.date>=td)||(fr==='today'&&r.date===td)||(fr==='week'&&r.date>=td&&r.date<=wk)||(fr==='past'&&r.date<td)));rows.sort((a,b)=>(a[1].date.localeCompare(b[1].date)||slotRank(a[1].slot)-slotRank(b[1].slot))*(fs==='desc'?-1:1));if($('bkCount'))$('bkCount').textContent=rows.length===all.length?all.length+' bookings':rows.length+' of '+all.length+' bookings';wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span><div class="op-row-actions">${r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
   function openOperatorBooking(key=null){editingOperatorBookingKey=key;const r=key?state[key]:null;document.getElementById('operatorBookingTitle').textContent=r?'Edit Booking':'Add Booking';document.getElementById('opUser').value=r?.user||'';document.getElementById('opPi').value=r?.pi||'';document.getElementById('opEmail').value=r?.email||'';document.getElementById('opDateEdit').value=r?.date||iso(weekStart);document.getElementById('opSlotEdit').value=String(r?.slot??0);document.getElementById('opInstrumentEdit').value=r?.instr||'TEM';document.getElementById('operatorBookingModal').classList.add('show');}
   async function adminBookingRequest(action,booking){
     if(!operatorClient)throw new Error('Booking service is not available');
@@ -355,6 +389,131 @@
   }
   async function saveOperatorBooking(){const date=document.getElementById('opDateEdit').value,slot=Number(document.getElementById('opSlotEdit').value),instr=document.getElementById('opInstrumentEdit').value;if(!remoteUser){showToast('Remote session is not ready. Please reload and try again.');return;}if(!date||!document.getElementById('opUser').value.trim()||!document.getElementById('opPi').value.trim()||!document.getElementById('opEmail').value.trim()){showToast('Complete the booking details first.');return;}const key=keyFor(instr,date,slot),existing=state[key];if(existing?.status==='booked'&&key!==editingOperatorBookingKey){showToast('That instrument slot is already booked.');return;}const old=editingOperatorBookingKey?state[editingOperatorBookingKey]:null;const booking={id:old?.remoteId,user_id:remoteUser.id,instrument_id:instr,session_date:date,slot,user_name:document.getElementById('opUser').value.trim(),pi_name:document.getElementById('opPi').value.trim(),email:document.getElementById('opEmail').value.trim(),phone:old?.phone||'',institution:old?.institution||'',specimen:old?.specimen||'Operator booking'};try{const remote=await adminBookingRequest('upsert',booking);state[key]={status:'booked',id:remote.booking_code||old?.id||'Admin booking',remoteId:remote.id,user:booking.user_name,pi:booking.pi_name,email:booking.email,phone:booking.phone,institution:booking.institution,specimen:booking.specimen,instr,date,slot,form:'Operator entry',createdAt:remote.created_at||new Date().toISOString()};if(editingOperatorBookingKey&&editingOperatorBookingKey!==key)delete state[editingOperatorBookingKey];save();document.getElementById('operatorBookingModal').classList.remove('show');renderOperator();showToast('Admin booking saved remotely.');}catch(error){console.error(error);showToast(cleanDbError(error.message)||'Remote booking could not be saved.');}}
   async function deleteOperatorBooking(key){const r=state[key];if(!r||!confirm(`Delete booking ${r.id}?`))return;try{if(r.remoteId)await adminBookingRequest('delete',{id:r.remoteId});delete state[key];save();renderOperator();showToast('Booking deleted.');}catch(error){console.error(error);showToast('Remote booking could not be deleted.');}}
+
+  // Operator: Super Users (may book the reserved 9:30 AM / 12:30 PM slots, 24 h ahead)
+  let superUsers=[];
+  async function loadSuperUsers(){
+    const wrap=$('suList');if(!wrap)return;
+    const {data,error}=await operatorClient.from('super_users').select('id,name,pi_initials,active').order('name');
+    if(error){console.error('Super Users failed',error);wrap.innerHTML=`<div class="empty-state">${esc(/super_users/i.test(error.message||'')?'The Super Users table is not set up yet. Run supabase/super_users.sql in the Supabase SQL Editor.':(error.message||'Could not load Super Users.'))}</div>`;return;}
+    superUsers=data||[];
+    operatorClient.from('pis').select('name').order('name').then(({data:p})=>{const dl=$('suPiList');if(dl&&p)dl.innerHTML=p.map(x=>`<option value="${esc(x.name.replace(/^(Dr\.?|Prof\.?)\s+/i,''))}"></option>`).join('');});
+    wrap.innerHTML=superUsers.length?superUsers.map(u=>`<div class="su-row${u.active?'':' is-off'}" data-id="${esc(u.id)}"><input type="text" class="su-n" maxlength="80" value="${esc(u.name)}" aria-label="Name"><input type="text" class="su-p" maxlength="80" value="${esc(u.pi_initials)}" aria-label="PI"><div class="su-actions"><button type="button" class="btn btn-secondary su-save">Save</button><button type="button" class="btn btn-secondary su-toggle">${u.active?'Pause':'Enable'}</button><button type="button" class="btn btn-secondary su-del">Remove</button></div></div>`).join(''):'<div class="empty-state">No Super Users yet. Add one above.</div>';
+    wrap.querySelectorAll('.su-row').forEach(row=>{
+      const id=row.dataset.id,u=superUsers.find(x=>x.id===id);
+      row.querySelector('.su-save').onclick=()=>saveSuperUser(id,{name:row.querySelector('.su-n').value.trim(),pi_initials:row.querySelector('.su-p').value.trim()},'Saved.');
+      row.querySelector('.su-toggle').onclick=()=>saveSuperUser(id,{active:!u.active},u.active?'Paused — they can no longer book reserved slots.':'Enabled.');
+      row.querySelector('.su-del').onclick=async()=>{if(!confirm(`Remove ${u.name} (${u.pi_initials}) from the Super Users?`))return;const {error:e}=await operatorClient.from('super_users').delete().eq('id',id);if(e){showToast(e.message||'Could not remove.');return;}await loadSuperUsers();showToast('Removed.');};
+    });
+  }
+  async function saveSuperUser(id,patch,msg){
+    if('name' in patch&&(patch.name.length<2||!patch.pi_initials)){showToast('Enter both the name and the PI.');return;}
+    const {error}=await operatorClient.from('super_users').update(patch).eq('id',id);
+    if(error){showToast(/duplicate|unique/i.test(error.message||'')?'That name and PI are already listed.':(error.message||'Could not save.'));return;}
+    await loadSuperUsers();showToast(msg);
+  }
+  if($('suAdd'))$('suAdd').onclick=async()=>{
+    const name=$('suName').value.trim(),pi=$('suPi').value.trim();
+    if(name.length<2||!pi){showToast('Enter both the name and the PI.');return;}
+    const {error}=await operatorClient.from('super_users').insert({name,pi_initials:pi});
+    if(error){showToast(/duplicate|unique/i.test(error.message||'')?'That name and PI are already listed.':(error.message||'Could not add.'));return;}
+    $('suName').value='';$('suPi').value='';await loadSuperUsers();showToast(`${name} added as a Super User.`);
+  };
+
+
+  // Operator: Mail (broadcast notifications to the mailing list through Gmail)
+  let mailList=[];
+  async function mailRequest(action,payload={}){
+    const {data:{session}}=await operatorClient.auth.getSession();
+    if(!session?.access_token){const e=new Error('Please sign in to the Operator Console.');e.status=401;throw e;}
+    const response=await fetch(SUPABASE_URL+'/functions/v1/send-mail',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({action,...payload})});
+    const result=await response.json().catch(()=>({}));
+    if(response.status===404)throw new Error('The mail service is not deployed yet (send-mail function).');
+    if(response.status===401){forceLogout('Operator access denied or expired. Please sign in again.');throw new Error('Unauthorized');}
+    if(!response.ok)throw new Error(result.error||`Mail request failed (${response.status})`);
+    return result;
+  }
+  function mailActive(){return mailList.filter(r=>r.active);}
+  function renderMailCounts(){
+    const n=mailActive().length;
+    $('mailTotal').textContent=mailList.length?`· ${n} active of ${mailList.length}`:'';
+    $('mailCount').textContent=n?`Goes to ${n} recipient${n===1?'':'s'}`:'No active recipients yet';
+    $('mailSend').disabled=!n;
+  }
+  function renderMailList(){
+    const wrap=$('mailList');
+    wrap.innerHTML=mailList.length?`<div class="su-head mail-head"><span>Name</span><span>Email</span><span></span></div>`+mailList.map(r=>`<div class="su-row mail-row${r.active?'':' is-off'}" data-id="${esc(r.id)}"><span class="mail-name">${esc(r.name||'—')}</span><span class="mail-email">${esc(r.email)}</span><div class="su-actions"><button type="button" class="btn btn-secondary mail-toggle">${r.active?'Pause':'Enable'}</button><button type="button" class="btn btn-secondary mail-del">Remove</button></div></div>`).join(''):'<div class="empty-state">The mailing list is empty. Add people above, or import a list.</div>';
+    wrap.querySelectorAll('.mail-row').forEach(row=>{
+      const id=row.dataset.id,r=mailList.find(x=>x.id===id);
+      row.querySelector('.mail-toggle').onclick=async()=>{const {error}=await operatorClient.from('mail_recipients').update({active:!r.active}).eq('id',id);if(error){showToast(error.message);return;}await loadMailList();};
+      row.querySelector('.mail-del').onclick=async()=>{if(!confirm(`Remove ${r.email} from the mailing list?`))return;const {error}=await operatorClient.from('mail_recipients').delete().eq('id',id);if(error){showToast(error.message);return;}await loadMailList();showToast('Removed.');};
+    });
+    renderMailCounts();
+  }
+  async function loadMailList(){
+    const {data,error}=await operatorClient.from('mail_recipients').select('id,name,email,active').order('name');
+    if(error){$('mailList').innerHTML=`<div class="empty-state">${esc(/mail_recipients/i.test(error.message||'')?'The mailing tables are not set up yet. Run supabase/mailing.sql in the Supabase SQL Editor.':(error.message||'Could not load the mailing list.'))}</div>`;mailList=[];renderMailCounts();return;}
+    mailList=data||[];renderMailList();
+  }
+  async function loadMailHistory(){
+    const wrap=$('mailHistory');
+    const {data,error}=await operatorClient.from('mail_log').select('id,subject,recipients,failed,kind,sent_by_email,created_at').order('created_at',{ascending:false}).limit(15);
+    if(error){wrap.innerHTML='<div class="empty-state">History appears here once the mailing tables are set up.</div>';return;}
+    wrap.innerHTML=(data||[]).length?data.map(m=>`<div class="mail-hist"><div><b>${esc(m.subject)}</b>${m.kind==='test'?' <span class="mail-tag">Test</span>':''}<div class="mail-meta">${esc(new Date(m.created_at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))} · ${esc(m.sent_by_email||'operator')}</div></div><div class="mail-meta">${m.recipients} sent${m.failed?` · <b class="mail-fail">${m.failed} failed</b>`:''}</div></div>`).join(''):'<div class="empty-state">Nothing sent yet.</div>';
+  }
+  async function loadMailStatus(){
+    const box=$('mailStatus');
+    try{
+      const s=await mailRequest('status');
+      box.className='mail-status '+(s.configured?'is-ok':'is-warn');
+      box.innerHTML=s.configured?`Ready. Mail is sent from <b>${esc(s.from)}</b>.`:'Mail is <b>not set up yet</b>. The list and composer work, but sending needs the Gmail account connected (see <code>supabase/MAIL_SETUP.md</code>).';
+    }catch(e){box.className='mail-status is-warn';box.innerHTML=esc(e.message||'Could not check mail setup.');}
+  }
+  function loadMail(){loadMailStatus();loadMailList();loadMailHistory();}
+  function parseMailLines(text){
+    const out=[],seen=new Set();
+    for(const line of String(text||'').split(/\r?\n/)){
+      const m=line.match(/[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+/);if(!m)continue;
+      const email=m[0].toLowerCase();if(seen.has(email))continue;seen.add(email);
+      const name=line.replace(m[0],'').replace(/[<>"';\t,]+/g,' ').replace(/\s+/g,' ').trim().slice(0,120);
+      out.push({name,email});
+    }
+    return out;
+  }
+  async function addMailRecipients(rows){
+    const have=new Set(mailList.map(r=>r.email.toLowerCase())),fresh=rows.filter(r=>!have.has(r.email));
+    if(!fresh.length){showToast('Nothing new to add — those emails are already on the list.');return 0;}
+    const {error}=await operatorClient.from('mail_recipients').insert(fresh);
+    if(error){showToast(error.message||'Could not add.');return 0;}
+    await loadMailList();return fresh.length;
+  }
+  if($('mailAdd'))$('mailAdd').onclick=async()=>{
+    const email=$('mailEmail').value.trim().toLowerCase(),name=$('mailName').value.trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){showToast('Enter a valid email address.');return;}
+    const n=await addMailRecipients([{name,email}]);if(n){$('mailName').value='';$('mailEmail').value='';showToast(`${email} added.`);}
+  };
+  if($('mailImport'))$('mailImport').onclick=async()=>{
+    const rows=parseMailLines($('mailBulk').value);
+    if(!rows.length){showToast('No email addresses found in the pasted text.');return;}
+    const n=await addMailRecipients(rows);if(n){$('mailBulk').value='';showToast(`${n} added${rows.length>n?`, ${rows.length-n} already on the list`:''}.`);}
+  };
+  async function sendMail(kind){
+    const subject=$('mailSubject').value.trim(),body=$('mailBody').value.trim();
+    if(!subject||!body){showToast('Enter a subject and a message.');return;}
+    const n=mailActive().length;
+    if(kind==='send'&&!confirm(`Send “${subject}” to ${n} recipient${n===1?'':'s'}? This cannot be undone.`))return;
+    const btn=$(kind==='send'?'mailSend':'mailTest');btn.disabled=true;const label=btn.textContent;btn.textContent='Sending…';
+    try{
+      const r=await mailRequest(kind==='send'?'send':'test',{subject,body});
+      showToast(kind==='send'?`Sent to ${r.sent} recipient${r.sent===1?'':'s'}${r.failed?` (${r.failed} failed)`:''}.`:'Test sent to your own email.');
+      if(kind==='send'&&!r.failed){$('mailSubject').value='';$('mailBody').value='';}
+      loadMailHistory();
+    }catch(e){console.error(e);showToast(e.message||'Could not send.');}
+    finally{btn.textContent=label;btn.disabled=false;renderMailCounts();}
+  }
+  if($('mailSend'))$('mailSend').onclick=()=>sendMail('send');
+  if($('mailTest'))$('mailTest').onclick=()=>sendMail('test');
+
   // Operator: PI directory
   let piAdminList=[],editingPiId=null;
   async function loadPiAdmin(){

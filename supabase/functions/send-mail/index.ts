@@ -1,0 +1,102 @@
+// send-mail: operators broadcast a notification to the facility mailing list through Gmail.
+// Secrets (set with `supabase secrets set`, never in the browser):
+//   GMAIL_USER          the Gmail / Google Workspace address that sends the mail
+//   GMAIL_APP_PASSWORD  a 16-character Google "App password" for that address
+//   MAIL_FROM_NAME      optional display name (default "Divisional EM Facility")
+//   MAIL_REPLY_TO       optional reply-to address (default: GMAIL_USER)
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
+
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const BATCH = 40; // recipients per message (sent as BCC so nobody sees the others)
+const MAX_RECIPIENTS = 400; // Gmail allows ~500 messages a day on a normal account
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function toHtml(body: string): string {
+  const safe = escapeHtml(body).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>').replace(/\r?\n/g, "<br>");
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1c2333;max-width:640px">${safe}` +
+    `<hr style="border:none;border-top:1px solid #dfe3ee;margin:24px 0 12px">` +
+    `<div style="font-size:12.5px;color:#5a6380">Divisional Electron Microscopy Facility · Division of Biological Sciences · Indian Institute of Science, Bengaluru</div></div>`;
+}
+
+Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (request.method !== "POST") return json({ error: "POST required" }, 405);
+  const { action, subject, body } = await request.json().catch(() => ({}));
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+  // Operators only: a signed-in, non-anonymous user whose profile role is operator/admin.
+  const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  let actor: { id: string; email: string | null } | null = null;
+  if (token) {
+    const { data } = await admin.auth.getUser(token);
+    const user = data?.user;
+    if (user && !user.is_anonymous) {
+      const { data: profile } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
+      if (profile?.role === "operator" || profile?.role === "admin") actor = { id: user.id, email: user.email ?? null };
+    }
+  }
+  if (!actor) return json({ error: "Unauthorized" }, 401);
+
+  const gmailUser = Deno.env.get("GMAIL_USER") ?? "";
+  const gmailPass = (Deno.env.get("GMAIL_APP_PASSWORD") ?? "").replace(/\s+/g, "");
+  const configured = !!gmailUser && !!gmailPass;
+  if (action === "status") return json({ configured, from: configured ? gmailUser : null });
+  if (action !== "send" && action !== "test") return json({ error: "Unknown action" }, 400);
+  if (!configured) return json({ error: "Mail is not set up yet. Add the GMAIL_USER and GMAIL_APP_PASSWORD secrets (see supabase/MAIL_SETUP.md)." }, 503);
+
+  const subj = typeof subject === "string" ? subject.trim() : "";
+  const text = typeof body === "string" ? body.trim() : "";
+  if (!subj || subj.length > 150) return json({ error: "Enter a subject (up to 150 characters)." }, 400);
+  if (!text || text.length > 10000) return json({ error: "Enter a message (up to 10,000 characters)." }, 400);
+
+  let recipients: string[];
+  if (action === "test") {
+    if (!actor.email) return json({ error: "Your operator account has no email address to send the test to." }, 400);
+    recipients = [actor.email];
+  } else {
+    const { data, error } = await admin.from("mail_recipients").select("email").eq("active", true).order("created_at");
+    if (error) return json({ error: /mail_recipients/i.test(error.message) ? "The mailing tables are not set up yet. Run supabase/mailing.sql." : error.message }, 400);
+    recipients = [...new Set((data || []).map((r) => r.email.trim().toLowerCase()))];
+    if (!recipients.length) return json({ error: "The mailing list is empty. Add recipients first." }, 400);
+    if (recipients.length > MAX_RECIPIENTS) return json({ error: `The list has ${recipients.length} recipients; the limit is ${MAX_RECIPIENTS} per send.` }, 400);
+  }
+
+  const fromName = (Deno.env.get("MAIL_FROM_NAME") ?? "Divisional EM Facility").replace(/["\r\n]/g, "");
+  const replyTo = Deno.env.get("MAIL_REPLY_TO") || gmailUser;
+  const client = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPass } } });
+  let sent = 0, failed = 0, lastError = "";
+  try {
+    for (let i = 0; i < recipients.length; i += BATCH) {
+      const batch = recipients.slice(i, i + BATCH);
+      try {
+        await client.send({
+          from: `${fromName} <${gmailUser}>`,
+          to: action === "test" ? batch : [gmailUser],
+          bcc: action === "test" ? undefined : batch,
+          replyTo,
+          subject: subj,
+          content: text,
+          html: toHtml(text),
+        });
+        sent += batch.length;
+      } catch (e) {
+        failed += batch.length;
+        lastError = e instanceof Error ? e.message : String(e);
+        console.error("send-mail batch failed", lastError);
+      }
+    }
+  } finally {
+    try { await client.close(); } catch { /* ignore */ }
+  }
+
+  await admin.from("mail_log").insert({
+    subject: subj, body: text, recipients: sent, failed, kind: action === "test" ? "test" : "broadcast",
+    sent_by: actor.id, sent_by_email: actor.email,
+  });
+  if (!sent) return json({ error: /auth|535|credential|password/i.test(lastError) ? "Gmail rejected the sign-in. Check GMAIL_USER and the App password." : `Could not send: ${lastError || "unknown error"}` }, 502);
+  return json({ ok: true, sent, failed });
+});

@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>EM Facility — Slot Booking</title>
+<title>Divisional EM Facility — Slot Booking</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=24">
+<link rel="stylesheet" href="styles.css?v=60">
 </head>
 <body>
 
@@ -21,8 +21,9 @@
         <img src="assets/iisc-emblem.png" alt="IISc logo">
       </div>
       <div>
-        <div class="brand-name">EM Facility</div>
+        <div class="brand-name">Divisional EM Facility</div>
       </div>
+      <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Show menu labels" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>
 
     <nav class="nav">
@@ -49,12 +50,6 @@
   <!-- MAIN -->
   <main class="main">
 
-    <div class="inst-strip">
-      <img src="assets/iisc-emblem.png" alt="" width="34" height="34">
-      <div class="inst-text"><strong>Indian Institute of Science, Bengaluru</strong><span>Electron Microscopy Facility &middot; Central Instrumentation</span></div>
-      <span class="inst-tag">Official Booking Portal</span>
-    </div>
-
     <div class="topbar">
       <div class="user-chip">
         <div class="avatar" id="userAvatar">?</div>
@@ -77,7 +72,7 @@
     <div class="hero">
       <div class="hero-text">
         <div class="eyebrow">Facility booking portal</div>
-        <h1>Electron Microscopy Facility</h1>
+        <h1>Divisional Electron Microscopy Facility</h1>
         <p>Advanced microscopy access for your research. Book operator-assisted sessions on the <b>Talos L120C TEM</b> and <b>Leica UC7 Ultra Microtome</b>.</p>
         <div class="hero-badges">
           <span class="hero-badge">Fri 12 PM – Sun 11 AM window</span>
@@ -90,6 +85,12 @@
       </div>
     </div>
 
+    <ol class="steps" aria-label="How booking works">
+      <li><span class="step-n">1</span><div><b>Download &amp; sign the form</b><small>Get your PI's signature on the User Form.</small></div></li>
+      <li><span class="step-n">2</span><div><b>Pick a free slot</b><small>Choose an open Talos or UC7 session.</small></div></li>
+      <li><span class="step-n">3</span><div><b>Attach &amp; confirm</b><small>Upload the signed form — booking is instant.</small></div></li>
+    </ol>
+
     <!-- POLLS: open polls published from the Operator Console -->
     <section class="poll-panel" id="pollPanel" aria-label="Facility polls" hidden></section>
 
@@ -99,8 +100,9 @@
       <div class="main-col">
       <div class="panel schedule-panel">
         <div class="schedule-head">
-          <h2>Upcoming Week Availability</h2>
+          <h2 id="scheduleTitle">Upcoming Week Availability</h2>
           <div class="week-range" id="weekRange">Loading…</div>
+          <div class="week-switch" id="weekSwitch" role="group" aria-label="Choose week" hidden><button type="button" data-week="current">This week</button><button type="button" data-week="upcoming" class="is-on">Next week</button></div>
         </div>
 
         <div class="day-tabs" id="dayTabs"></div>
@@ -121,6 +123,7 @@
           <div class="legend-item"><span class="legend-dot slot-selected-dot" aria-hidden="true"></span>Your selection</div>
           <div class="legend-item"><span class="legend-dot slot-available" aria-hidden="true"></span>Available</div>
           <div class="legend-item"><span class="legend-dot slot-booked" aria-hidden="true"></span>Booked</div>
+          <div class="legend-item"><span class="legend-dot slot-mine" aria-hidden="true"></span>My booking</div>
           <div class="legend-item"><span class="legend-dot slot-maintenance" aria-hidden="true"></span>Maintenance</div>
           <div class="legend-item"><span class="legend-dot slot-restricted" aria-hidden="true"></span>Unavailable — operator already booked</div>
           <div class="legend-item"><span class="legend-dot slot-reserved" aria-hidden="true"></span>Reserved for Super Users</div>
@@ -147,6 +150,7 @@
 
         <p class="required-note"><span class="required">*</span> required</p>
         <div class="form-section" role="heading" aria-level="3">Your details</div>
+        <div class="remember-row"><span>Your details are remembered on this device for next time.</span><button type="button" class="link-btn" id="clearProfile">Clear saved details</button></div>
         <div class="field">
           <label for="fUserName">Student / User Name <span class="required">*</span></label>
           <input type="text" id="fUserName" placeholder="e.g. Ajinkya Ranade" autocomplete="name">
@@ -231,9 +235,9 @@
           <div class="instrument-card-body"><span class="instrument-kicker">Specimen preparation</span><h3>Glow Discharging Units</h3><p>The Tedpella and Quorum glow discharging units treat grids and substrates by modifying surface wettability, helping aqueous specimens spread evenly and adhere reliably before imaging.</p><ul class="instrument-specs"><li>Glow discharge treatment for TEM grids and substrates</li><li>Improves sample spreading and adhesion</li><li>Use the approved facility protocol for treatment settings</li><li>Completed signed User Form required</li></ul></div>
         </div>
         <div class="instrument-card"><div class="instrument-visual"><img loading="lazy" decoding="async" class="instrument-photo" src="assets/leica-dryer.webp" alt="Leica Dryer"></div><div class="instrument-card-body"><span class="instrument-kicker">Grid preparation</span><h3>Leica Dryer</h3><p>The Leica Dryer is used to dry grids after sample application, allowing liquid to evaporate in a controlled way while the specimen settles evenly on the grid.</p><ul class="instrument-specs"><li>Controlled drying of prepared microscopy grids</li><li>Supports consistent specimen deposition</li><li>Confirm drying settings with the facility operator</li></ul></div></div>
-        <div class="instrument-card"><div class="instrument-visual"><img loading="lazy" decoding="async" class="instrument-photo talos-photo" src="assets/talos-l120c.webp" alt="Talos L120C transmission electron microscope"></div><div class="instrument-card-body"><span class="instrument-kicker">Transmission electron microscopy</span><span class="bookable-badge">Bookable online</span><h3>Talos L120C</h3><p>The Talos L120C is a 120 kV transmission electron microscope for routine imaging, screening, and analytical applications.</p><ul class="instrument-specs"><li>Suitable for routine imaging and sample screening</li><li>Supports analytical microscopy workflows</li><li>Confirm specimen type and required grid/sample format before booking</li></ul></div></div>
+        <div class="instrument-card"><div class="instrument-visual"><img loading="lazy" decoding="async" class="instrument-photo talos-photo" src="assets/talos-l120c.webp" alt="Talos L120C transmission electron microscope"></div><div class="instrument-card-body"><span class="instrument-kicker">Transmission electron microscopy</span><span class="bookable-badge">Bookable online</span><h3>Talos L120C</h3><p>The Talos L120C is a 120 kV transmission electron microscope for routine imaging, screening, and analytical applications.</p><ul class="instrument-specs"><li>Suitable for routine imaging and sample screening</li><li>Supports analytical microscopy workflows</li><li>Confirm specimen type and required grid/sample format before booking</li></ul><button class="btn btn-primary inst-book" type="button" data-goto="dashboard">Book a slot</button></div></div>
         <div class="instrument-card"><div class="instrument-visual"><img loading="lazy" decoding="async" class="instrument-photo" src="assets/leica-glass-maker.webp" alt="Leica Glass Maker"></div><div class="instrument-card-body"><span class="instrument-kicker">Knife preparation</span><h3>Leica Glass Maker</h3><p>The Leica Glass Maker heats and shapes glass strips to produce clean, consistent glass knives. These knives are then used for ultrathin sectioning in the ultramicrotome.</p><ul class="instrument-specs"><li>Creates glass knives for ultrathin sectioning</li><li>Supports repeatable knife preparation</li><li>Use approved glass strips and facility procedures</li></ul></div></div>
-        <div class="instrument-card"><div class="instrument-visual leica-visual"><img loading="lazy" decoding="async" class="instrument-photo leica-photo" src="assets/leica-uc7.webp" alt="Leica UC7 ultramicrotome"></div><div class="instrument-card-body"><span class="instrument-kicker">Precision specimen preparation</span><span class="bookable-badge">Bookable online</span><h3>Leica UC7 Ultramicrotome</h3><p>The Leica UC7 uses a prepared glass or diamond knife to cut resin-embedded specimens into ultrathin sections for TEM analysis.</p><ul class="instrument-specs"><li>Precision sectioning for resin-embedded specimens</li><li>Produces ultrathin sections for TEM analysis</li><li>Resin block and suitable knife must be ready</li></ul></div></div>
+        <div class="instrument-card"><div class="instrument-visual leica-visual"><img loading="lazy" decoding="async" class="instrument-photo leica-photo" src="assets/leica-uc7.webp" alt="Leica UC7 ultramicrotome"></div><div class="instrument-card-body"><span class="instrument-kicker">Precision specimen preparation</span><span class="bookable-badge">Bookable online</span><h3>Leica UC7 Ultramicrotome</h3><p>The Leica UC7 uses a prepared glass or diamond knife to cut resin-embedded specimens into ultrathin sections for TEM analysis.</p><ul class="instrument-specs"><li>Precision sectioning for resin-embedded specimens</li><li>Produces ultrathin sections for TEM analysis</li><li>Resin block and suitable knife must be ready</li></ul><button class="btn btn-primary inst-book" type="button" data-goto="dashboard">Book a slot</button></div></div>
         <div class="instrument-card"><div class="instrument-visual"><img loading="lazy" decoding="async" class="instrument-photo" src="assets/quanta-200-sem.webp" alt="Quanta 200 SEM"></div><div class="instrument-card-body"><span class="instrument-kicker">Scanning electron microscopy</span><h3>Quanta 200 SEM</h3><p>The Quanta 200 SEM provides high-resolution surface imaging and elemental analysis for biological and material specimens.</p><ul class="instrument-specs"><li>Scanning electron microscopy for surface morphology</li><li>Supports imaging across multiple operating modes</li><li>Confirm specimen mounting and coating requirements</li></ul></div></div>
       </div>
     </div>
@@ -257,7 +261,7 @@
           <a class="guideline-link" href="sop_ultramicrotome_fullpage.pdf" target="_blank" rel="noopener">Download Ultramicrotome SOP (PDF)</a>
         </div>
 
-        <div class="guideline-card"><div class="guideline-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg></div><h3>Booking Policy</h3><p>Booking opens Friday at 12:00 PM and closes Sunday at 11:00 AM for the upcoming Monday–Friday. Slots are first-come, first-served. 9:30–10:30 AM is reserved for Super Users, 4:00–5:00 PM on Wednesday and Friday is the administrative break, and 4:00–5:00 PM on Monday and Tuesday is reserved for external (non-IISc) users. One operator manages the facility, so one instrument booking makes the corresponding time slot unavailable on every other instrument.</p></div>
+        <div class="guideline-card"><div class="guideline-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg></div><h3>Booking Policy</h3><p>Booking opens Friday at 12:00 PM and closes Sunday at 11:00 AM for the upcoming Monday–Friday. Slots are first-come, first-served. 9:30–10:30 AM and 12:30–1:30 PM (lunch) are reserved for Super Users, who can book them from 24 hours before each session (outside the weekly cycle), 4:00–5:00 PM on Wednesday and Friday is the administrative break, and 4:00–5:00 PM on Monday and Tuesday is reserved for external (non-IISc) users. One operator manages the facility, so one instrument booking makes the corresponding time slot unavailable on every other instrument.</p></div>
         <div class="guideline-card"><div class="guideline-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M3 12h18"/></svg></div><h3>Cancellation &amp; No-show</h3><p>Cancel as early as possible so another user can use the slot. Repeated late cancellation or no-show may be reviewed by the facility. The facility operator may release or reassign slots when operational circumstances require it.</p></div>
         <div class="guideline-card"><div class="guideline-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div><h3>Booking Requirements</h3><p>Provide student/user name, PI name, phone, email, specimen type, instrument, date, slot, and the signed Internal or External User Form. There is no training requirement because instrument operation is performed by the facility operator.</p></div>      </div>
     </div>
@@ -329,11 +333,21 @@
       </div>
     </div>
 
+    <footer class="site-footer">
+      <div class="sf-brand"><img src="assets/iisc-emblem.png" alt="" width="40" height="40"><div><b>Divisional Electron Microscopy Facility</b><span>Division of Biological Sciences &middot; Indian Institute of Science, Bengaluru</span></div></div>
+      <nav class="sf-links" aria-label="Footer">
+        <a href="#" data-goto="forms">User Forms</a>
+        <a href="#" data-goto="guidelines">Guidelines &amp; SOPs</a>
+        <a href="#" data-goto="support">Help &amp; Support</a>
+        <a href="operator.html">Operator login</a>
+      </nav>
+      <div class="sf-copy">&copy; <span id="sfYear">2026</span> Electron Microscopy Facility, IISc Bangalore. Bookings are first-come, first-served during the weekend window.</div>
+    </footer>
   </main>
 </div>
 
 <!-- BOOKING CONFIRMATION -->
-<div class="modal-overlay confirm-modal" id="confirmModal"><div class="modal-box"><div class="modal-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5 13l4 4L19 7"/></svg></div><h3>Booking Confirmed</h3><div class="confirm-details" id="confirmText"></div><p>Your selected slots are confirmed immediately. Please keep the Booking IDs for future reference.</p><div class="modal-actions"><button class="btn btn-primary" id="confirmClose">Done</button></div></div></div>
+<div class="modal-overlay confirm-modal" id="confirmModal"><div class="modal-box"><div class="modal-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5 13l4 4L19 7"/></svg></div><h3>Booking Confirmed</h3><div class="confirm-details" id="confirmText"></div><p>Your selected slots are confirmed immediately. Please keep the Booking IDs for future reference.</p><div class="modal-actions confirm-actions"><button class="btn btn-secondary" id="confirmIcs" type="button">Add to calendar</button><button class="btn btn-secondary" id="confirmView" type="button">View my bookings</button><button class="btn btn-primary" id="confirmClose">Done</button></div></div></div>
 
 <!-- ATTACH-FORM REMINDER MODAL -->
 <div class="modal-overlay" id="attachModal">
@@ -354,4 +368,4 @@
 <div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 13l4 4L19 7"/></svg><span id="toastMsg">Slot booked</span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
-<script src="script.js?v=27"></script>
+<script src="script.js?v=40"></script>

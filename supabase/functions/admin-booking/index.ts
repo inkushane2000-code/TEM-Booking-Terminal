@@ -281,7 +281,7 @@ Deno.serve(async (request) => {
     const sessionDate = parseISODate(booking?.session_date);
     const slot = booking?.slot;
     const instrumentId = booking?.instrument_id;
-    if (!sessionDate || !Number.isInteger(slot) || slot < 0 || slot > 5
+    if (!sessionDate || !Number.isInteger(slot) || slot < 0 || slot > 6
       || typeof instrumentId !== "string" || !instrumentId
       || typeof booking?.enabled !== "boolean"
       || (booking.enabled && typeof booking?.created_by !== "string")) {
