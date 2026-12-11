@@ -79,26 +79,54 @@
       if(r.date>=u.last){u.last=r.date;u.name=r.user||u.name;u.phone=r.phone||u.phone;u.institution=r.institution||u.institution;u.userType=r.userType||u.userType;}
       map.set(key,u);
     });
-    let users=[...map.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+    let users=[...map.values()];const ut=$('userType')?.value||'',us=$('userSort')?.value||'name';
+    if(ut)users=users.filter(u=>(u.userType==='external')===(ut==='external'));
+    users.sort(us==='count'?(a,b)=>b.count-a.count||String(a.name).localeCompare(String(b.name)):us==='recent'?(a,b)=>String(b.last).localeCompare(String(a.last)):(a,b)=>String(a.name).localeCompare(String(b.name)));
     if(q)users=users.filter(u=>[u.name,u.email,u.phone,u.institution,[...u.pis].join(' ')].join(' ').toLowerCase().includes(q));
     wrap.innerHTML=users.length?`<div class="user-row user-head"><span>User</span><span>Phone</span><span>Institution</span><span>PI</span><span>Bookings</span></div>`+users.map(u=>`<div class="user-row"><div class="user-main"><b>${esc(u.name)}</b>${u.email?`<a class="user-sub" href="mailto:${esc(u.email)}">${esc(u.email)}</a>`:''}</div><span>${esc(u.phone||'—')}</span><span>${esc(u.institution||'—')}${u.userType==='external'?' <span class="ext-tag">External</span>':''}</span><span>${[...u.pis].map(esc).join(', ')||'—'}</span><span class="user-count">${u.count}</span></div>`).join(''):`<div class="empty-state">${q?'No users match your search.':'No users yet — they appear here once they have a booking.'}</div>`;
     return users.length;
   }
   function setCount(id,n){const el=$(id);if(!el)return;el.textContent=n;el.hidden=!n;}
   function renderOperator(){
-    renderBookingsList();
+    renderBookingsList();renderDashboard();
     const booked=Object.values(state).filter(r=>r.status==='booked').length;
     setCount('navCountBookings',booked);setCount('navCountUsers',renderUsers()||0);
   }
-  const TABS=['bookings','users','slots','holidays','pis','notices','polls'];
+
+  // ---------------------------------------------------------------- dashboard + filters
+  function renderDashboard(){
+    const stats=$('dashStats');if(!stats)return;
+    const booked=Object.values(state).filter(r=>r.status==='booked'),td=iso(istToday()),wk=iso(addDays(istToday(),6));
+    const today=booked.filter(r=>r.date===td).sort((a,b)=>a.slot-b.slot),next=booked.filter(r=>r.date>td&&r.date<=wk).sort((a,b)=>a.date.localeCompare(b.date)||a.slot-b.slot);
+    const users=new Set(booked.map(r=>String(r.email||r.user||'').toLowerCase())).size;
+    const blocks=Object.values(state).filter(r=>r.status==='maintenance'&&r.date>=td).length;
+    stats.innerHTML=[['Sessions today',today.length],['Next 7 days',next.length+today.length],['Total bookings',booked.length],['Users',users],['Upcoming blocks',blocks]].map(([l,n])=>`<div class="dash-stat"><b>${n}</b><span>${l}</span></div>`).join('');
+    const row=r=>`<div class="dash-row"><span class="dash-time">${SLOT_LABELS[r.slot]}</span><div><b>${esc(instrumentName(r.instr))}</b><small>${esc(r.user)} · ${esc(r.pi)}</small></div></div>`;
+    $('dashToday').innerHTML=today.length?today.map(row).join(''):'<p class="dash-empty">No sessions today.</p>';
+    $('dashUpcoming').innerHTML=next.length?next.slice(0,8).map(r=>`<div class="dash-row"><span class="dash-time">${new Date(r.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}<br>${SLOT_LABELS[r.slot].split(' – ')[0]}</span><div><b>${esc(instrumentName(r.instr))}</b><small>${esc(r.user)} · ${esc(r.pi)}</small></div></div>`).join('')+(next.length>8?`<p class="dash-empty">+ ${next.length-8} more in Current Bookings</p>`:''):'<p class="dash-empty">Nothing booked in the next 7 days.</p>';
+  }
+  async function loadDashPolls(){
+    const el=$('dashPolls');if(!el)return;
+    try{
+      const res=await adminBookingRequest('poll-list'),open=(res.polls||[]).filter(p=>p.status==='open');
+      el.innerHTML=open.length?open.map(p=>{const pend=(p.pending_pis||[]).length;return `<div class="dash-row"><div><b>${esc(p.question)}</b><small>${pend?pend+' lab'+(pend===1?'':'s')+' yet to vote':'All labs have voted'}</small></div></div>`;}).join('')+'<button type="button" class="link-btn" data-tab="polls">Manage polls</button>':'<p class="dash-empty">No open polls.</p>';
+      el.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+    }catch(e){el.innerHTML='<p class="dash-empty">Polls could not be loaded.</p>';}
+  }
+  ['bkSearch','bkInstr','bkRange','bkSort'].forEach(id=>{const el=$(id);if(el)el.addEventListener(id==='bkSearch'?'input':'change',renderBookingsList);});
+  ['userType','userSort'].forEach(id=>{const el=$(id);if(el)el.addEventListener('change',renderUsers);});
+  if($('bkInstr'))$('bkInstr').insertAdjacentHTML('beforeend',INSTRUMENTS.map(i=>`<option value="${i.key}">${esc(i.name)}</option>`).join(''));
+  if($('dashAdd'))$('dashAdd').addEventListener('click',()=>$('btnAddOperatorBooking').click());
+  const TABS=['dashboard','bookings','users','slots','holidays','pis','notices','polls'];
   function showTab(name,push=true){
-    if(!TABS.includes(name))name='bookings';
+    if(!TABS.includes(name))name='dashboard';
     TABS.forEach(t=>{
       const on=t===name,btn=$('tabbtn-'+t);
       $('tab-'+t).hidden=!on;btn.classList.toggle('active',on);btn.setAttribute('aria-selected',String(on));
       if(on)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
     });
     if(push&&location.hash!=='#'+name)history.replaceState(null,'','#'+name);
+    if(name==='dashboard')loadDashPolls();
     if(name==='holidays')renderHolidayAdmin();
     if(name==='pis')loadPiAdmin();
     if(name==='notices')loadNotices();
@@ -276,7 +304,7 @@
   }
 
   let editingOperatorBookingKey=null;
-  function renderBookingsList(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const rows=Object.entries(state).filter(([,r])=>r.status==='booked').sort((a,b)=>a[1].date.localeCompare(b[1].date)||a[1].slot-b[1].slot);wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span>${r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
+  function renderBookingsList(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const all=Object.entries(state).filter(([,r])=>r.status==='booked'),fq=($('bkSearch')?.value||'').trim().toLowerCase(),fi=$('bkInstr')?.value||'',fr=$('bkRange')?.value||'all',fs=$('bkSort')?.value||'asc',td=iso(istToday()),wk=iso(addDays(istToday(),6));let rows=all.filter(([,r])=>(!fi||r.instr===fi)&&(!fq||[r.id,r.user,r.pi,r.email,r.institution].join(' ').toLowerCase().includes(fq))&&(fr==='all'||(fr==='upcoming'&&r.date>=td)||(fr==='today'&&r.date===td)||(fr==='week'&&r.date>=td&&r.date<=wk)||(fr==='past'&&r.date<td)));rows.sort((a,b)=>(a[1].date.localeCompare(b[1].date)||a[1].slot-b[1].slot)*(fs==='desc'?-1:1));if($('bkCount'))$('bkCount').textContent=rows.length===all.length?all.length+' bookings':rows.length+' of '+all.length+' bookings';wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span>${r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
   function openOperatorBooking(key=null){editingOperatorBookingKey=key;const r=key?state[key]:null;document.getElementById('operatorBookingTitle').textContent=r?'Edit Booking':'Add Booking';document.getElementById('opUser').value=r?.user||'';document.getElementById('opPi').value=r?.pi||'';document.getElementById('opEmail').value=r?.email||'';document.getElementById('opDateEdit').value=r?.date||iso(weekStart);document.getElementById('opSlotEdit').value=String(r?.slot??0);document.getElementById('opInstrumentEdit').value=r?.instr||'TEM';document.getElementById('operatorBookingModal').classList.add('show');}
   async function adminBookingRequest(action,booking){
     if(!operatorClient)throw new Error('Booking service is not available');
