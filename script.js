@@ -82,7 +82,7 @@
   // A slot the person filling the form may book (external-only slots open up for external users).
   // ---- Super Users: listed people may book the reserved slots from 24 h before the session ----
   const SUPER_ADVANCE_HOURS=24;
-  let superState={ok:false,key:''},superTimer=null,superSeq=0;
+  let superState={ok:false,key:'',tried:false},superTimer=null,superSeq=0;
   function slotStartAt(dateISO,slot){const [h,m]=SLOT_STARTS[slot]||[0,0],[y,mo,da]=dateISO.split('-').map(Number);return new Date(Date.UTC(y,mo-1,da,h,m)-IST_OFFSET);}
   function superOpensAt(dateISO,slot){return new Date(slotStartAt(dateISO,slot).getTime()-SUPER_ADVANCE_HOURS*36e5);}
   function inTargetWeek(dateISO){const a=iso(targetWeek()),b=iso(addDays(targetWeek(),WEEK_LEN-1));return dateISO>=a&&dateISO<=b;}
@@ -92,12 +92,12 @@
   function scheduleSuperCheck(){clearTimeout(superTimer);superTimer=setTimeout(checkSuperUser,350);}
   async function checkSuperUser(){
     const name=document.getElementById('fUserName')?.value.trim()||'',pi=document.getElementById('fPiName')?.value.trim()||'',pin=document.getElementById('fSuperPin')?.value.trim()||'',key=name.toLowerCase()+'|'+pi.toLowerCase()+'|'+pin,seq=++superSeq;
-    if(!name||!pi||!pin||!remoteReady){const was=superState.ok;superState={ok:false,key:''};if(was){renderSchedule();renderStatus();}return;}
+    if(!name||!pi||!pin||!remoteReady){const was=superState.ok||superState.tried;superState={ok:false,key:'',tried:false};if(was){renderPinMsg();renderSchedule();renderStatus();renderSuperPanel();}else renderPinMsg();return;}
     if(key===superState.key)return;
     let ok=false;
     try{const {data,error}=await supabaseClient.rpc('is_super_user',{p_name:name,p_pi:pi,p_pin:pin});if(!error)ok=data===true;else if(!/is_super_user/.test(error.message||''))console.error('Super User check failed',error);}catch(e){console.error('Super User check failed',e);}
     if(seq!==superSeq)return;
-    superState={ok,key};if(ok)refreshRemoteBookings().catch(e=>console.error('Refresh failed',e));else renderAll();
+    superState={ok,key,tried:true};renderPinMsg();if(ok)refreshRemoteBookings().catch(e=>console.error('Refresh failed',e));else renderAll();
   }
   // Sessions a Super User can book right now (reserved slots within 24 h of starting). Only shown to listed Super Users.
   function superSessions(){
@@ -113,9 +113,28 @@
     }
     return out;
   }
+  function renderPinMsg(){
+    const el=document.getElementById('superPinMsg');if(!el)return;
+    if(superState.ok){el.className='super-pin-msg is-ok';el.textContent='✓ Super User verified';}
+    else if(superState.tried){el.className='super-pin-msg is-bad';el.textContent='Not recognised. Check your name, PI and PIN.';}
+    else{el.className='super-pin-msg';el.textContent='';}
+  }
+  function nextSuperOpening(){
+    const today=istToday(),now=Date.now();let best=null;
+    for(let k=0;k<=10;k++){const d=addDays(today,k),dow=d.getDay(),dISO=iso(d);if(dow===0||dow===6||holidays[dISO])continue;
+      for(const slot of SLOT_ORDER){if(!RESERVED_SLOTS.includes(slot))continue;const at=superOpensAt(dISO,slot);if(at.getTime()>now&&(!best||at<best.at))best={at,dateISO:dISO,slot,date:d};}}
+    return best;
+  }
   function renderSuperPanel(){
     const el=document.getElementById('superPanel');if(!el)return;
-    const list=superSessions();el.hidden=!list.length;if(!list.length){el.innerHTML='';return;}
+    const list=superSessions();
+    if(!list.length){
+      if(!superState.ok){el.hidden=true;el.innerHTML='';return;}
+      const n=nextSuperOpening();el.hidden=false;
+      el.innerHTML='<div class="super-panel-head"><span class="super-badge">Super User</span><h3>Your Super User slots</h3><p>You are verified. No reserved slot is open for booking right now.'+(n?` The next one, <b>${esc(n.date.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}))} ${esc(SLOT_LABELS[n.slot].replace(' – ','–'))}</b>, opens <b>${esc(fmtOpens(n.at))}</b> (24 hours before the session).`:'')+'</p></div>';
+      return;
+    }
+    el.hidden=false;
     const today=iso(istToday());
     el.innerHTML='<div class="super-panel-head"><span class="super-badge">Super User</span><h3>Your Super User slots</h3><p>Reserved slots open to you from 24 hours before each session.</p></div><div class="super-list">'+list.map(x=>{
       const day=x.dateISO===today?'Today':x.dateISO===iso(addDays(istToday(),1))?'Tomorrow':x.date.toLocaleDateString('en-GB',{weekday:'long'});
@@ -558,7 +577,7 @@
     slotSelect.innerHTML=SLOT_LABELS.map((label,index)=>`<option value="${index}">${label}</option>`).join('');
     [...slotSelect.options].forEach(option=>{option.selected=prevSlots.includes(option.value);});
   }
-  function renderAll(){weekStart=targetWeek();document.getElementById('weekRange').textContent=fmtRange();renderSuperPanel();renderOptions();renderWindow();renderDayTabs();renderDateOptions();renderSchedule();renderIdentity();renderStatus();}
+  function renderAll(){weekStart=targetWeek();document.getElementById('weekRange').textContent=fmtRange();renderSuperPanel();renderPinMsg();renderOptions();renderWindow();renderDayTabs();renderDateOptions();renderSchedule();renderIdentity();renderStatus();}
 
   function showToast(msg){const t=document.getElementById('toast');document.getElementById('toastMsg').textContent=msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),3200);}
   function switchView(view){
