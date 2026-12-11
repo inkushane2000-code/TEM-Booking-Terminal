@@ -133,7 +133,7 @@
     if(name==='dashboard')loadDashPolls();
     if(name==='holidays')renderHolidayAdmin();
     if(name==='pis')loadPiAdmin();
-    if(name==='superusers')loadSuperUsers();
+    if(name==='superusers'){loadSuperUsers();loadSuperPin();}
     if(name==='mail')loadMail();
     if(name==='notices')loadNotices();
     if(name==='polls')loadPolls();
@@ -392,6 +392,19 @@
 
   // Operator: Super Users (may book the reserved 9:30 AM / 12:30 PM slots, 24 h ahead)
   let superUsers=[];
+  async function loadSuperPin(){
+    const el=$('suPinStatus');if(!el)return;
+    const {data,error}=await operatorClient.rpc('super_user_pin_status');
+    if(error){el.textContent=/super_user_pin_status/i.test(error.message||'')?'The PIN feature is not set up yet. Run supabase/super_user_pin.sql in the Supabase SQL Editor.':(error.message||'Could not check the PIN.');el.className='op-hint';return;}
+    el.innerHTML=data?`A PIN is set (last changed ${esc(new Date(data).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}).`:'<b>No PIN is set yet.</b> Super Users cannot book the reserved slots until you set one.';
+  }
+  if($('suPinSet'))$('suPinSet').onclick=async()=>{
+    const pin=$('suPin').value.trim();
+    if(!/^[0-9]{4,8}$/.test(pin)){showToast('The PIN must be 4 to 8 digits.');return;}
+    const {error}=await operatorClient.rpc('set_super_user_pin',{p_pin:pin});
+    if(error){showToast(error.message||'Could not set the PIN.');return;}
+    $('suPin').value='';await loadSuperPin();showToast('Super User PIN saved.');
+  };
   async function loadSuperUsers(){
     const wrap=$('suList');if(!wrap)return;
     const {data,error}=await operatorClient.from('super_users').select('id,name,pi_initials,active').order('name');
