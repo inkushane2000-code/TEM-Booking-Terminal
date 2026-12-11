@@ -58,10 +58,10 @@ Deno.serve(async (request) => {
     if (!actor.email) return json({ error: "Your operator account has no email address to send the test to." }, 400);
     recipients = [actor.email];
   } else {
-    const { data, error } = await admin.from("mail_recipients").select("email").eq("active", true).order("created_at");
-    if (error) return json({ error: /mail_recipients/i.test(error.message) ? "The mailing tables are not set up yet. Run supabase/mailing.sql." : error.message }, 400);
+    const { data, error } = await admin.from("mail_recipients").select("email").eq("active", true).eq("selected", true).order("created_at");
+    if (error) return json({ error: /mail_recipients|selected/i.test(error.message) ? "The mailing tables are not set up yet. Run supabase/mailing.sql and supabase/mail_pi_list.sql." : error.message }, 400);
     recipients = [...new Set((data || []).map((r) => r.email.trim().toLowerCase()))];
-    if (!recipients.length) return json({ error: "The mailing list is empty. Add recipients first." }, 400);
+    if (!recipients.length) return json({ error: "No recipients are ticked. Tick at least one person in the mailing list." }, 400);
     if (recipients.length > MAX_RECIPIENTS) return json({ error: `The list has ${recipients.length} recipients; the limit is ${MAX_RECIPIENTS} per send.` }, 400);
   }
 

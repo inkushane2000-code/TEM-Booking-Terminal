@@ -446,27 +446,45 @@
     if(!response.ok)throw new Error(result.error||`Mail request failed (${response.status})`);
     return result;
   }
-  function mailActive(){return mailList.filter(r=>r.active);}
+  function mailActive(){return mailList.filter(r=>r.active&&r.selected);}
+  function mailShown(){
+    const q=($('mailSearch')?.value||'').trim().toLowerCase(),d=$('mailDept')?.value||'';
+    return mailList.filter(r=>(!d||r.department===d)&&(!q||[r.name,r.email,r.department].join(' ').toLowerCase().includes(q)));
+  }
   function renderMailCounts(){
     const n=mailActive().length;
-    $('mailTotal').textContent=mailList.length?`· ${n} active of ${mailList.length}`:'';
-    $('mailCount').textContent=n?`Goes to ${n} recipient${n===1?'':'s'}`:'No active recipients yet';
+    $('mailTotal').textContent=mailList.length?`· ${n} ticked of ${mailList.length}`:'';
+    $('mailCount').textContent=n?`Goes to ${n} ticked recipient${n===1?'':'s'}`:'No recipients ticked';
     $('mailSend').disabled=!n;
   }
+  function renderMailDepts(){
+    const sel=$('mailDept'),cur=sel.value,depts=[...new Set(mailList.map(r=>r.department).filter(Boolean))].sort();
+    sel.innerHTML='<option value="">All departments</option>'+depts.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    sel.value=depts.includes(cur)?cur:'';
+  }
   function renderMailList(){
-    const wrap=$('mailList');
-    wrap.innerHTML=mailList.length?`<div class="su-head mail-head"><span>Name</span><span>Email</span><span></span></div>`+mailList.map(r=>`<div class="su-row mail-row${r.active?'':' is-off'}" data-id="${esc(r.id)}"><span class="mail-name">${esc(r.name||'—')}</span><span class="mail-email">${esc(r.email)}</span><div class="su-actions"><button type="button" class="btn btn-secondary mail-toggle">${r.active?'Pause':'Enable'}</button><button type="button" class="btn btn-secondary mail-del">Remove</button></div></div>`).join(''):'<div class="empty-state">The mailing list is empty. Add people above, or import a list.</div>';
+    const wrap=$('mailList'),rows=mailShown();
+    wrap.innerHTML=mailList.length?(rows.length?`<div class="su-head mail-head"><span></span><span>Name</span><span>Email</span><span></span></div>`+rows.map(r=>`<div class="su-row mail-row${r.selected?'':' is-off'}" data-id="${esc(r.id)}"><label class="mail-tick"><input type="checkbox" class="mail-check"${r.selected?' checked':''} aria-label="Send to ${esc(r.name||r.email)}"></label><span class="mail-name">${esc(r.name||'—')}${r.department?`<small class="mail-dept">${esc(r.department)}</small>`:''}</span><span class="mail-email">${esc(r.email)}</span><div class="su-actions"><button type="button" class="btn btn-secondary mail-del">Remove</button></div></div>`).join(''):'<div class="empty-state">No one matches your search.</div>'):'<div class="empty-state">The mailing list is empty. Add people above, or import a list.</div>';
     wrap.querySelectorAll('.mail-row').forEach(row=>{
       const id=row.dataset.id,r=mailList.find(x=>x.id===id);
-      row.querySelector('.mail-toggle').onclick=async()=>{const {error}=await operatorClient.from('mail_recipients').update({active:!r.active}).eq('id',id);if(error){showToast(error.message);return;}await loadMailList();};
+      row.querySelector('.mail-check').onchange=async e=>{const v=e.target.checked;const {error}=await operatorClient.from('mail_recipients').update({selected:v}).eq('id',id);if(error){e.target.checked=!v;showToast(error.message);return;}r.selected=v;row.classList.toggle('is-off',!v);renderMailCounts();};
       row.querySelector('.mail-del').onclick=async()=>{if(!confirm(`Remove ${r.email} from the mailing list?`))return;const {error}=await operatorClient.from('mail_recipients').delete().eq('id',id);if(error){showToast(error.message);return;}await loadMailList();showToast('Removed.');};
     });
     renderMailCounts();
   }
+  async function setMailTicks(rows,v){
+    const ids=rows.map(r=>r.id);if(!ids.length)return;
+    for(let i=0;i<ids.length;i+=100){const {error}=await operatorClient.from('mail_recipients').update({selected:v}).in('id',ids.slice(i,i+100));if(error){showToast(error.message);return;}}
+    rows.forEach(r=>{r.selected=v;});renderMailList();
+  }
   async function loadMailList(){
-    const {data,error}=await operatorClient.from('mail_recipients').select('id,name,email,active').order('name');
-    if(error){$('mailList').innerHTML=`<div class="empty-state">${esc(/mail_recipients/i.test(error.message||'')?'The mailing tables are not set up yet. Run supabase/mailing.sql in the Supabase SQL Editor.':(error.message||'Could not load the mailing list.'))}</div>`;mailList=[];renderMailCounts();return;}
-    mailList=data||[];renderMailList();
+    const all=[];
+    for(let from=0;;from+=1000){
+      const {data,error}=await operatorClient.from('mail_recipients').select('id,name,email,active,department,selected').order('name').range(from,from+999);
+      if(error){$('mailList').innerHTML=`<div class="empty-state">${esc(/mail_recipients|department|selected/i.test(error.message||'')?'The mailing tables need a one-time update. Run supabase/mail_pi_list.sql in the Supabase SQL Editor.':(error.message||'Could not load the mailing list.'))}</div>`;mailList=[];renderMailCounts();return;}
+      all.push(...(data||[]));if((data||[]).length<1000)break;
+    }
+    mailList=all;renderMailDepts();renderMailList();
   }
   async function loadMailHistory(){
     const wrap=$('mailHistory');
@@ -525,6 +543,14 @@
     finally{btn.textContent=label;btn.disabled=false;renderMailCounts();}
   }
   if($('mailSend'))$('mailSend').onclick=()=>sendMail('send');
+  ['mailSearch','mailDept'].forEach(id=>{if($(id))$(id).addEventListener(id==='mailSearch'?'input':'change',renderMailList);});
+  if($('mailTickShown'))$('mailTickShown').onclick=()=>setMailTicks(mailShown(),true);
+  if($('mailUntickShown'))$('mailUntickShown').onclick=()=>setMailTicks(mailShown(),false);
+  if($('mailTickBooked'))$('mailTickBooked').onclick=async()=>{
+    const {data,error}=await operatorClient.rpc('mail_tick_booked_pis');
+    if(error){showToast(/mail_tick_booked_pis/i.test(error.message||'')?'Run supabase/mail_pi_list.sql first.':error.message);return;}
+    await loadMailList();showToast(`${data} PI${data===1?'':'s'} with a booking ticked; everyone else unticked.`);
+  };
   if($('mailTest'))$('mailTest').onclick=()=>sendMail('test');
 
   // Operator: PI directory
