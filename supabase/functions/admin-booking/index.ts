@@ -110,6 +110,19 @@ Deno.serve(async (request) => {
     const { data: source } = await admin.from("pis").select("name").eq("id", from).single();
     const moved = await admin.from("bookings").update({ pi_id: to, pi_name: target.name }).eq("pi_id", from);
     if (moved.error) return json({ error: moved.error.message }, 400);
+    // Poll votes follow the lab. A poll the target already voted in keeps only the target's vote.
+    const [fromVotes, toVotes] = await Promise.all([
+      admin.from("poll_votes").select("id,poll_id").eq("pi_id", from),
+      admin.from("poll_votes").select("poll_id").eq("pi_id", to),
+    ]);
+    if (!fromVotes.error && !toVotes.error) {
+      const taken = new Set((toVotes.data || []).map((v) => v.poll_id));
+      for (const vote of fromVotes.data || []) {
+        if (taken.has(vote.poll_id)) continue;
+        taken.add(vote.poll_id);
+        await admin.from("poll_votes").update({ pi_id: to, voter_pi: target.name }).eq("id", vote.id);
+      }
+    }
     const aliasMove = await admin.from("pi_aliases").update({ pi_id: to }).eq("pi_id", from);
     if (aliasMove.error) return json({ error: aliasMove.error.message }, 400);
     // The merged PI's own spelling keeps resolving to the target.
@@ -122,19 +135,27 @@ Deno.serve(async (request) => {
     return json({ ok: true });
   }
   if (action === "poll-list") {
-    const [polls, options, votes] = await Promise.all([
+    const [polls, options, votes, pis] = await Promise.all([
       admin.from("polls").select("*").order("created_at", { ascending: false }).limit(100),
       admin.from("poll_options").select("id,poll_id,label,position").order("position"),
-      admin.from("poll_votes").select("poll_id,option_id,voter_name,voter_email,created_at").order("created_at"),
+      admin.from("poll_votes").select("poll_id,option_id,pi_id,voter_pi,voter_name,voter_email,created_at").order("created_at"),
+      admin.from("pis").select("id,name").eq("status", "active").order("name"),
     ]);
-    const error = polls.error || options.error || votes.error;
+    const error = polls.error || options.error || votes.error || pis.error;
     if (error) return json({ error: error.message }, 400);
+    // One vote per lab: report how many labs exist and which have not voted yet.
     return json({
-      polls: (polls.data || []).map((p) => ({
-        ...p,
-        options: (options.data || []).filter((o) => o.poll_id === p.id),
-        votes: (votes.data || []).filter((v) => v.poll_id === p.id),
-      })),
+      pi_total: (pis.data || []).length,
+      polls: (polls.data || []).map((p) => {
+        const pollVotes = (votes.data || []).filter((v) => v.poll_id === p.id);
+        const voted = new Set(pollVotes.map((v) => v.pi_id).filter(Boolean));
+        return {
+          ...p,
+          options: (options.data || []).filter((o) => o.poll_id === p.id),
+          votes: pollVotes,
+          pending_pis: (pis.data || []).filter((pi) => !voted.has(pi.id)).map((pi) => pi.name),
+        };
+      }),
     });
   }
   if (action === "poll-save") {

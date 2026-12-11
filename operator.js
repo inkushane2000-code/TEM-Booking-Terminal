@@ -161,7 +161,7 @@
   }
 
   // ---------------------------------------------------------------- polls
-  let polls=[];
+  let polls=[],piTotal=0;
   function pollEnded(p){return p.status==='closed'||(p.closes_at&&new Date(p.closes_at)<=new Date());}
   function pollTally(p){
     const counts=new Map(p.options.map(o=>[o.id,0]));
@@ -175,16 +175,18 @@
     if(!polls.length){wrap.innerHTML='<div class="panel op-card"><div class="empty-state">No polls yet. Create one above and it will appear on the booking site.</div></div>';return;}
     wrap.innerHTML=polls.map(p=>{
       const {total,rows}=pollTally(p),ended=pollEnded(p),top=rows[0]&&rows[0].votes>0?rows[0]:null,tie=top&&rows.filter(r=>r.votes===top.votes).length>1;
-      const lead=!total?'No votes yet.':tie?`Tie for first place at ${top.votes} vote${top.votes===1?'':'s'}.`:`${ended?'Winner':'Leading'}: <b>${esc(top.label)}</b> with ${top.votes} of ${total} vote${total===1?'':'s'} (${Math.round(top.votes/total*100)}%).`;
+      const lead=!total?'No votes yet.':tie?`Tie for first place at ${top.votes} lab vote${top.votes===1?'':'s'}.`:`${ended?'Winner':'Leading'}: <b>${esc(top.label)}</b> with ${top.votes} of ${total} lab vote${total===1?'':'s'} (${Math.round(top.votes/total*100)}%).`;
+      const pending=(p.pending_pis||[]);
+      const waiting=!ended&&pending.length?`<details class="poll-pending"><summary>Labs yet to vote (${pending.length})</summary><div>${pending.map(esc).join(' · ')}</div></details>`:'';
       const bars=rows.map(r=>{const pct=total?Math.round(r.votes/total*100):0;return `<div class="poll-bar-row"><div class="poll-bar-label"><span>${esc(r.label)}</span><span>${r.votes} · ${pct}%</span></div><div class="poll-bar"><div class="poll-bar-fill${top&&!tie&&r.id===top.id?' is-top':''}" style="width:${pct}%"></div></div></div>`;}).join('');
-      return `<div class="panel op-card poll-admin-card"><div class="poll-admin-head"><div><span class="poll-status ${ended?'is-closed':'is-open'}">${ended?'Closed':'Open'}</span><h3>${esc(p.question)}</h3>${p.description?`<p class="poll-admin-desc">${esc(p.description)}</p>`:''}<div class="poll-admin-meta">${total} vote${total===1?'':'s'}${p.closes_at?` · closes ${esc(new Date(p.closes_at).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}))}`:''}${p.users_only?' · users with a booking only':' · open to anyone with an email'}</div></div><div class="poll-admin-actions"><button class="btn btn-secondary" type="button" data-poll-toggle="${esc(p.id)}">${p.status==='open'&&!ended?'Close':'Reopen'}</button><button class="btn btn-secondary" type="button" data-poll-csv="${esc(p.id)}"${total?'':' disabled'}>Download votes</button><button class="btn btn-secondary" type="button" data-poll-delete="${esc(p.id)}">Delete</button></div></div><div class="poll-bars">${bars}</div><div class="poll-lead">${lead}</div></div>`;
+      return `<div class="panel op-card poll-admin-card"><div class="poll-admin-head"><div><span class="poll-status ${ended?'is-closed':'is-open'}">${ended?'Closed':'Open'}</span><h3>${esc(p.question)}</h3>${p.description?`<p class="poll-admin-desc">${esc(p.description)}</p>`:''}<div class="poll-admin-meta">${total} of ${piTotal||'?'} lab${piTotal===1?'':'s'} voted (one vote per PI)${p.closes_at?` · closes ${esc(new Date(p.closes_at).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}))}`:''}${p.users_only?' · users with a booking only':' · open to anyone with an email'}</div></div><div class="poll-admin-actions"><button class="btn btn-secondary" type="button" data-poll-toggle="${esc(p.id)}">${p.status==='open'&&!ended?'Close':'Reopen'}</button><button class="btn btn-secondary" type="button" data-poll-csv="${esc(p.id)}"${total?'':' disabled'}>Download votes</button><button class="btn btn-secondary" type="button" data-poll-delete="${esc(p.id)}">Delete</button></div></div><div class="poll-bars">${bars}</div><div class="poll-lead">${lead}</div>${waiting}</div>`;
     }).join('');
     wrap.querySelectorAll('[data-poll-toggle]').forEach(b=>b.onclick=()=>togglePoll(b.dataset.pollToggle));
     wrap.querySelectorAll('[data-poll-delete]').forEach(b=>b.onclick=()=>deletePoll(b.dataset.pollDelete));
     wrap.querySelectorAll('[data-poll-csv]').forEach(b=>b.onclick=()=>downloadPollVotes(b.dataset.pollCsv));
   }
   async function loadPolls(){
-    try{const {polls:list}=await adminBookingRequest('poll-list');polls=list||[];renderPolls();}
+    try{const res=await adminBookingRequest('poll-list');polls=res.polls||[];piTotal=res.pi_total||0;renderPolls();}
     catch(error){
       console.error('Polls failed to load',error);
       const missing=/polls|poll_/i.test(error.message||'');
@@ -221,8 +223,8 @@
   }
   function downloadPollVotes(id){
     const p=polls.find(x=>x.id===id);if(!p)return;
-    const label=new Map(p.options.map(o=>[o.id,o.label])),rows=[['Question','Option','Name','Email','Voted at']];
-    p.votes.forEach(v=>rows.push([p.question,label.get(v.option_id)||'',v.voter_name,v.voter_email,v.created_at]));
+    const label=new Map(p.options.map(o=>[o.id,o.label])),rows=[['Question','Option','PI / Lab','Name','Email','Voted at']];
+    p.votes.forEach(v=>rows.push([p.question,label.get(v.option_id)||'',v.voter_pi||'',v.voter_name,v.voter_email,v.created_at]));
     const csv=rows.map(r=>r.map(v=>'"'+csvSafe(v).replaceAll('"','""')+'"').join(',')).join('\n');
     const a=document.createElement('a'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.href=url;a.download='EM_Facility_Poll_Votes.csv';a.click();URL.revokeObjectURL(url);
   }

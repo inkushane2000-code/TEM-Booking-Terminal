@@ -188,41 +188,43 @@
   const noticePause=document.getElementById('noticePause');
   noticePause.onclick=()=>{const bar=document.getElementById('noticeBar'),paused=bar.classList.toggle('paused');noticePause.textContent=paused?'▶':'❚❚';noticePause.setAttribute('aria-pressed',String(paused));noticePause.setAttribute('aria-label',paused?'Resume scrolling notifications':'Pause scrolling notifications');};
   // ---- Polls (created in the Operator Console) ----
-  const pollEmails={};   // email each visitor voted with this session, so their result shows straight away
+  const pollEmails={},pollPis={};   // email / PI each visitor voted with this session, so their result shows straight away
   function pollSavedEmail(){return (document.getElementById('fEmail')?.value||profile().fEmail||'').trim();}
+  function pollSavedPi(){return (document.getElementById('fPiName')?.value||profile().fPiName||'').trim();}
   function pollResultsHtml(view){
     const rows=view.results||[],total=rows.reduce((n,r)=>n+r.votes,0),top=Math.max(0,...rows.map(r=>r.votes)),tie=rows.filter(r=>r.votes===top).length>1;
-    return `<div class="poll-results">${[...rows].sort((a,b)=>b.votes-a.votes).map(r=>{const pct=total?Math.round(r.votes/total*100):0,mine=view.my_option===r.option_id;return `<div class="poll-bar-row"><div class="poll-bar-label"><span>${esc(r.label)}${mine?' <span class="poll-mine">your vote</span>':''}</span><span>${r.votes} · ${pct}%</span></div><div class="poll-bar"><div class="poll-bar-fill${top>0&&!tie&&r.votes===top?' is-top':''}" style="width:${pct}%"></div></div></div>`;}).join('')}</div><p class="poll-note">${view.closed?'This poll is closed. ':'Thank you for voting. '}${total} vote${total===1?'':'s'} so far.</p>`;
+    return `<div class="poll-results">${[...rows].sort((a,b)=>b.votes-a.votes).map(r=>{const pct=total?Math.round(r.votes/total*100):0,mine=view.my_option===r.option_id;return `<div class="poll-bar-row"><div class="poll-bar-label"><span>${esc(r.label)}${mine?' <span class="poll-mine">your vote</span>':''}</span><span>${r.votes} · ${pct}%</span></div><div class="poll-bar"><div class="poll-bar-fill${top>0&&!tie&&r.votes===top?' is-top':''}" style="width:${pct}%"></div></div></div>`;}).join('')}</div><p class="poll-note">${view.closed?'This poll is closed. ':view.voted?'Thank you for voting. ':'Your lab has already voted, so its vote is recorded. '}${total} lab vote${total===1?'':'s'} so far.</p>`;
   }
   function pollCardHtml(p,view){
     const closes=p.closes_at?`Closes ${new Date(p.closes_at).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'})}. `:'';
     const head=`<div class="poll-head"><span class="poll-badge">Poll</span><h3>${esc(p.question)}</h3>${p.description?`<p>${esc(p.description)}</p>`:''}</div>`;
-    if(view?.voted||view?.closed)return `<article class="poll-card" data-poll="${esc(p.id)}">${head}${pollResultsHtml(view)}</article>`;
+    if(view?.voted||view?.lab_voted||view?.closed)return `<article class="poll-card" data-poll="${esc(p.id)}">${head}${pollResultsHtml(view)}</article>`;
     const name=document.getElementById('fUserName')?.value.trim()||profile().fUserName||'';
-    return `<article class="poll-card" data-poll="${esc(p.id)}">${head}<form class="poll-form" data-poll-form="${esc(p.id)}" novalidate><fieldset><legend class="sr-only">${esc(p.question)}</legend>${(p.options||[]).map(o=>`<label class="poll-opt"><input type="radio" name="poll-${esc(p.id)}" value="${esc(o.id)}"><span>${esc(o.label)}</span></label>`).join('')}</fieldset><div class="poll-who"><input type="text" class="poll-name" placeholder="Your name" autocomplete="name" maxlength="100" aria-label="Your name" value="${esc(name)}"><input type="email" class="poll-email" placeholder="Your email" autocomplete="email" maxlength="254" aria-label="Your email" value="${esc(pollSavedEmail())}"><button class="btn btn-primary poll-vote" type="submit">Vote</button></div><p class="poll-note">${esc(closes)}One vote per email address.${p.users_only?' Only people who have booked with the facility can vote; use your booking email.':''}</p><div class="poll-msg" role="alert"></div></form></article>`;
+    return `<article class="poll-card" data-poll="${esc(p.id)}">${head}<form class="poll-form" data-poll-form="${esc(p.id)}" novalidate><fieldset><legend class="sr-only">${esc(p.question)}</legend>${(p.options||[]).map(o=>`<label class="poll-opt"><input type="radio" name="poll-${esc(p.id)}" value="${esc(o.id)}"><span>${esc(o.label)}</span></label>`).join('')}</fieldset><div class="poll-rule"><b>One vote per lab.</b> Please discuss with your group first, then one person votes for the whole lab.</div><div class="poll-who"><input type="text" class="poll-name" placeholder="Your name" autocomplete="name" maxlength="100" aria-label="Your name" value="${esc(name)}"><input type="email" class="poll-email" placeholder="Your email" autocomplete="email" maxlength="254" aria-label="Your email" value="${esc(pollSavedEmail())}"><input type="text" class="poll-pi" list="piOptions" placeholder="Your PI (lab head), e.g. Prof. Somnath Dutta" autocomplete="off" maxlength="120" aria-label="Your PI" value="${esc(pollSavedPi())}"><button class="btn btn-primary poll-vote" type="submit">Vote</button></div><p class="poll-note">${esc(closes)}Pick your PI from the suggestions.${p.users_only?' Only people who have booked with the facility can vote; use your booking email.':''}</p><div class="poll-msg" role="alert"></div></form></article>`;
   }
   async function loadPolls(){
     const panel=document.getElementById('pollPanel');
     if(!panel||!supabaseClient||!remoteReady)return;
     const {data,error}=await supabaseClient.rpc('active_polls');
     if(error||!data?.length){panel.hidden=true;panel.innerHTML='';return;}
-    const views=await Promise.all(data.map(p=>{const email=pollEmails[p.id]||pollSavedEmail();return email?supabaseClient.rpc('poll_view',{p_poll:p.id,p_email:email}).then(r=>r.data):null;}));
+    const views=await Promise.all(data.map(p=>{const email=pollEmails[p.id]||pollSavedEmail(),pi=pollPis[p.id]||pollSavedPi();return (email||pi)?supabaseClient.rpc('poll_view',{p_poll:p.id,p_email:email,p_pi:pi}).then(r=>r.data):null;}));
     panel.innerHTML=data.map((p,i)=>pollCardHtml(p,views[i])).join('');
     panel.hidden=false;
     panel.querySelectorAll('[data-poll-form]').forEach(form=>form.addEventListener('submit',e=>{e.preventDefault();castVote(form);}));
   }
   async function castVote(form){
     const id=form.dataset.pollForm,msg=form.querySelector('.poll-msg'),btn=form.querySelector('.poll-vote');
-    const option=form.querySelector('input[type=radio]:checked')?.value,name=form.querySelector('.poll-name').value.trim(),email=form.querySelector('.poll-email').value.trim();
+    const option=form.querySelector('input[type=radio]:checked')?.value,name=form.querySelector('.poll-name').value.trim(),email=form.querySelector('.poll-email').value.trim(),pi=form.querySelector('.poll-pi').value.trim();
     msg.textContent='';
     if(!option){msg.textContent='Choose an option first.';return;}
     if(!name){msg.textContent='Please enter your name.';return;}
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){msg.textContent='Please enter a valid email address.';return;}
+    if(!pi){msg.textContent='Please enter your PI. Each lab gets one vote.';return;}
     btn.disabled=true;btn.textContent='Voting…';
     try{
-      const {error}=await supabaseClient.rpc('cast_vote',{p_poll:id,p_option:option,p_name:name,p_email:email});
+      const {error}=await supabaseClient.rpc('cast_vote',{p_poll:id,p_option:option,p_name:name,p_email:email,p_pi:pi});
       if(error&&!/POLL_ALREADY_VOTED/.test(error.message||''))throw error;
-      pollEmails[id]=email;
+      pollEmails[id]=email;pollPis[id]=pi;
       showToast(error?'You have already voted in this poll.':'Thank you, your vote is recorded.');
       await loadPolls();
     }catch(error){

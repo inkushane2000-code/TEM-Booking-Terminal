@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body class="op-page">
 
@@ -122,7 +122,7 @@
       <div class="panel op-card"><h3 class="op-card-title">Published notifications</h3><div id="noticeList" class="notice-admin-list"><div class="empty-state">Loading…</div></div></div>
     </section>
     <section class="op-section" id="tab-polls" role="tabpanel" aria-labelledby="tabbtn-polls" hidden>
-      <div class="op-head"><div><div class="op-eyebrow">Feedback</div><h2>Polls</h2><p>Ask users a question when something changes at the facility and let them vote. The option with the most votes leads. Each email address can vote once per poll, and the open poll appears on the booking site's home page.</p></div></div>
+      <div class="op-head"><div><div class="op-eyebrow">Feedback</div><h2>Polls</h2><p>Ask users a question when something changes at the facility and let them vote. The option with the most votes leads. <b>Each lab (PI) gets one vote</b> however many students it has, so ask groups to discuss first. The open poll appears on the booking site's home page.</p></div></div>
       <div class="panel op-card">
         <h3 class="op-card-title">New poll</h3>
         <div class="field"><label for="pollQuestion">Question <span class="required">*</span></label><input type="text" id="pollQuestion" maxlength="200" placeholder="e.g. Which extra session time would help you most?"></div>
@@ -130,7 +130,7 @@
         <div class="field"><label>Options <span class="required">*</span> <span class="op-hint">(2 to 8)</span></label><div id="pollOptions" class="poll-option-inputs"></div><button class="btn btn-secondary op-inline-btn" id="pollAddOption" type="button">+ Add option</button></div>
         <div class="op-form-grid">
           <div class="field"><label for="pollCloses">Closes on (optional)</label><input type="date" id="pollCloses"></div>
-          <div class="field op-check-field"><label class="op-check"><input type="checkbox" id="pollUsersOnly"><span>Only people who have made a booking can vote</span></label></div>
+          <div class="field op-check-field"><label class="op-check"><input type="checkbox" id="pollUsersOnly"><span>Only people who have made a booking can vote (checks the email)</span></label></div>
         </div>
         <button class="btn btn-primary op-inline-btn" id="pollPublish" type="button">Publish poll</button>
       </div>
@@ -165,6 +165,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=4"></script>
+<script src="operator.js?v=5"></script>
 </body>
 </html>
