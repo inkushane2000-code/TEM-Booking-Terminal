@@ -52,7 +52,7 @@
 
   function renderOptions(){
     ['opInstrument','opInstrumentEdit'].forEach(id=>{$(id).innerHTML=INSTRUMENTS.map(i=>`<option value="${i.key}">${esc(i.name)}</option>`).join('');});
-    ['opSlot','opSlotEdit'].forEach(id=>{$(id).innerHTML=SLOT_ORDER.map(i=>`<option value="${i}">${SLOT_LABELS[i]}</option>`).join('');});
+    ['opSlot','opSlotEdit'].forEach(id=>{$(id).innerHTML=SLOT_ORDER.map(i=>`<option value="${i}">${SLOT_LABELS[i]}${i===6?' · Lunch':''}</option>`).join('');});
   }
 
   // Everything the console shows comes from the admin-booking function (plus read-only maintenance and holiday tables).
