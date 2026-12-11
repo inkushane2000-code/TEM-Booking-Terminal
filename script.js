@@ -528,7 +528,7 @@
     lastConfirmed=bookings;const first=bookings[0];
     const dateStr=new Date(first.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
     document.getElementById('confirmText').innerHTML=`<div class="ticket"><div class="ticket-head"><b>${bookings.length} slot${bookings.length===1?'':'s'} confirmed</b><span>${esc(instrumentName(first.instr))}</span></div><div class="ticket-date">${dateStr}</div><ul class="ticket-slots">${bookings.map(bk=>`<li><span>${SLOT_LABELS[bk.slot]}</span><span class="mono">${esc(bk.id)}</span></li>`).join('')}</ul><div class="ticket-meta"><div><small>PI</small>${esc(first.pi)}</div><div><small>User</small>${esc(first.user)}</div></div></div>`;
-    document.getElementById('confirmModal').classList.add('show');
+    document.getElementById('confirmModal').classList.add('show');document.getElementById('confirmClose').focus();
   }
   function icsEscape(t){return String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');}
   function downloadIcs(bookings){
@@ -619,3 +619,6 @@ document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',(
 
 document.getElementById('sfYear')&&(document.getElementById('sfYear').textContent=new Date().getFullYear());
 document.querySelectorAll('a[data-goto]').forEach(a=>a.addEventListener('click',e=>e.preventDefault()));
+
+/* Icon-only menu on narrow screens: give each icon a tooltip */
+document.querySelectorAll('.sidebar .nav-item').forEach(n=>{if(!n.title)n.title=n.textContent.trim();});
