@@ -90,7 +90,7 @@
     const booked=Object.values(state).filter(r=>r.status==='booked').length;
     setCount('navCountBookings',booked);setCount('navCountUsers',renderUsers()||0);
   }
-  const TABS=['bookings','users','slots','holidays','pis','notices'];
+  const TABS=['bookings','users','slots','holidays','pis','notices','polls'];
   function showTab(name,push=true){
     if(!TABS.includes(name))name='bookings';
     TABS.forEach(t=>{
@@ -102,6 +102,7 @@
     if(name==='holidays')renderHolidayAdmin();
     if(name==='pis')loadPiAdmin();
     if(name==='notices')loadNotices();
+    if(name==='polls')loadPolls();
     window.scrollTo(0,0);
   }
 
@@ -159,6 +160,73 @@
     finally{btn.disabled=false;}
   }
 
+  // ---------------------------------------------------------------- polls
+  let polls=[];
+  function pollEnded(p){return p.status==='closed'||(p.closes_at&&new Date(p.closes_at)<=new Date());}
+  function pollTally(p){
+    const counts=new Map(p.options.map(o=>[o.id,0]));
+    p.votes.forEach(v=>counts.set(v.option_id,(counts.get(v.option_id)||0)+1));
+    const total=p.votes.length;
+    return {total,rows:p.options.map(o=>({id:o.id,label:o.label,votes:counts.get(o.id)||0})).sort((a,b)=>b.votes-a.votes)};
+  }
+  function renderPolls(){
+    const wrap=$('pollAdminList');
+    setCount('navCountPolls',polls.filter(p=>!pollEnded(p)).length);
+    if(!polls.length){wrap.innerHTML='<div class="panel op-card"><div class="empty-state">No polls yet. Create one above and it will appear on the booking site.</div></div>';return;}
+    wrap.innerHTML=polls.map(p=>{
+      const {total,rows}=pollTally(p),ended=pollEnded(p),top=rows[0]&&rows[0].votes>0?rows[0]:null,tie=top&&rows.filter(r=>r.votes===top.votes).length>1;
+      const lead=!total?'No votes yet.':tie?`Tie for first place at ${top.votes} vote${top.votes===1?'':'s'}.`:`${ended?'Winner':'Leading'}: <b>${esc(top.label)}</b> with ${top.votes} of ${total} vote${total===1?'':'s'} (${Math.round(top.votes/total*100)}%).`;
+      const bars=rows.map(r=>{const pct=total?Math.round(r.votes/total*100):0;return `<div class="poll-bar-row"><div class="poll-bar-label"><span>${esc(r.label)}</span><span>${r.votes} · ${pct}%</span></div><div class="poll-bar"><div class="poll-bar-fill${top&&!tie&&r.id===top.id?' is-top':''}" style="width:${pct}%"></div></div></div>`;}).join('');
+      return `<div class="panel op-card poll-admin-card"><div class="poll-admin-head"><div><span class="poll-status ${ended?'is-closed':'is-open'}">${ended?'Closed':'Open'}</span><h3>${esc(p.question)}</h3>${p.description?`<p class="poll-admin-desc">${esc(p.description)}</p>`:''}<div class="poll-admin-meta">${total} vote${total===1?'':'s'}${p.closes_at?` · closes ${esc(new Date(p.closes_at).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}))}`:''}${p.users_only?' · users with a booking only':' · open to anyone with an email'}</div></div><div class="poll-admin-actions"><button class="btn btn-secondary" type="button" data-poll-toggle="${esc(p.id)}">${p.status==='open'&&!ended?'Close':'Reopen'}</button><button class="btn btn-secondary" type="button" data-poll-csv="${esc(p.id)}"${total?'':' disabled'}>Download votes</button><button class="btn btn-secondary" type="button" data-poll-delete="${esc(p.id)}">Delete</button></div></div><div class="poll-bars">${bars}</div><div class="poll-lead">${lead}</div></div>`;
+    }).join('');
+    wrap.querySelectorAll('[data-poll-toggle]').forEach(b=>b.onclick=()=>togglePoll(b.dataset.pollToggle));
+    wrap.querySelectorAll('[data-poll-delete]').forEach(b=>b.onclick=()=>deletePoll(b.dataset.pollDelete));
+    wrap.querySelectorAll('[data-poll-csv]').forEach(b=>b.onclick=()=>downloadPollVotes(b.dataset.pollCsv));
+  }
+  async function loadPolls(){
+    try{const {polls:list}=await adminBookingRequest('poll-list');polls=list||[];renderPolls();}
+    catch(error){
+      console.error('Polls failed to load',error);
+      const missing=/polls|poll_/i.test(error.message||'');
+      $('pollAdminList').innerHTML=`<div class="panel op-card"><div class="empty-state">${esc(missing?'The polls tables are not set up yet. Run supabase/polls.sql in the Supabase SQL Editor.':(error.message||'Could not load polls.'))}</div></div>`;
+    }
+  }
+  function addPollOptionInput(value=''){
+    const wrap=$('pollOptions');if(wrap.children.length>=8)return;
+    const input=document.createElement('input');input.type='text';input.maxLength=120;input.value=value;input.placeholder=`Option ${wrap.children.length+1}`;input.setAttribute('aria-label',`Option ${wrap.children.length+1}`);
+    wrap.appendChild(input);$('pollAddOption').hidden=wrap.children.length>=8;
+  }
+  function resetPollForm(){['pollQuestion','pollDescription','pollCloses'].forEach(id=>{$(id).value='';});$('pollUsersOnly').checked=false;$('pollOptions').innerHTML='';addPollOptionInput();addPollOptionInput();addPollOptionInput();$('pollAddOption').hidden=false;}
+  async function publishPoll(){
+    const question=$('pollQuestion').value.trim(),options=[...$('pollOptions').querySelectorAll('input')].map(i=>i.value.trim()).filter(Boolean),btn=$('pollPublish');
+    if(question.length<3){showToast('Write the question first.');$('pollQuestion').focus();return;}
+    if(options.length<2){showToast('Add at least two options.');return;}
+    btn.disabled=true;
+    try{
+      await adminBookingRequest('poll-save',{question,description:$('pollDescription').value.trim(),options,closes_on:$('pollCloses').value||null,users_only:$('pollUsersOnly').checked});
+      resetPollForm();await loadPolls();showToast('Poll published. It now appears on the booking site.');
+    }catch(error){console.error(error);showToast(error.message||'Could not publish the poll.');}
+    finally{btn.disabled=false;}
+  }
+  async function togglePoll(id){
+    const p=polls.find(x=>x.id===id);if(!p)return;const open=p.status==='open'&&!pollEnded(p);
+    if(open&&!confirm('Close this poll? Users will no longer be able to vote and the final result becomes visible to everyone.'))return;
+    try{await adminBookingRequest('poll-status',{id,status:open?'closed':'open'});await loadPolls();showToast(open?'Poll closed.':'Poll reopened.');}
+    catch(error){console.error(error);showToast(error.message||'Could not update the poll.');}
+  }
+  async function deletePoll(id){
+    const p=polls.find(x=>x.id===id);if(!p||!confirm(`Delete this poll and its ${p.votes.length} vote(s)? This cannot be undone.`))return;
+    try{await adminBookingRequest('poll-delete',{id});await loadPolls();showToast('Poll deleted.');}
+    catch(error){console.error(error);showToast(error.message||'Could not delete the poll.');}
+  }
+  function downloadPollVotes(id){
+    const p=polls.find(x=>x.id===id);if(!p)return;
+    const label=new Map(p.options.map(o=>[o.id,o.label])),rows=[['Question','Option','Name','Email','Voted at']];
+    p.votes.forEach(v=>rows.push([p.question,label.get(v.option_id)||'',v.voter_name,v.voter_email,v.created_at]));
+    const csv=rows.map(r=>r.map(v=>'"'+csvSafe(v).replaceAll('"','""')+'"').join(',')).join('\n');
+    const a=document.createElement('a'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.href=url;a.download='EM_Facility_Poll_Votes.csv';a.click();URL.revokeObjectURL(url);
+  }
+
   // ---------------------------------------------------------------- sign in / sign out
   function resetIdleTimer(){clearTimeout(idleTimer);idleTimer=setTimeout(()=>forceLogout('Signed out after 30 minutes of inactivity.'),IDLE_LIMIT_MS);}
   function showLogin(message){
@@ -182,7 +250,7 @@
   function forceLogout(message){
     clearInterval(refreshTimer);clearTimeout(idleTimer);
     remoteUser=null;remoteReady=false;holidays={};Object.keys(state).forEach(k=>delete state[k]);
-    ['operatorBookings','userList','piDirectoryList','holidayList','holidaySyncStatus','noticeList'].forEach(id=>{const el=$(id);if(el)el.innerHTML='';});
+    ['operatorBookings','userList','piDirectoryList','holidayList','holidaySyncStatus','noticeList','pollAdminList'].forEach(id=>{const el=$(id);if(el)el.innerHTML='';});
     ['operatorBookingModal','piModal'].forEach(id=>$(id).classList.remove('show'));
     operatorClient?.auth.signOut();
     showLogin(message);
@@ -411,6 +479,9 @@
   $('userSearch').addEventListener('input',renderUsers);
   ['noticeMessage','noticeCategory'].forEach(id=>$(id).addEventListener('input',renderNoticePreview));
   $('noticePublish').addEventListener('click',publishNotice);
+  $('pollAddOption').addEventListener('click',()=>addPollOptionInput());
+  $('pollPublish').addEventListener('click',publishPoll);
+  resetPollForm();
   renderNoticePreview();
   ['click','keydown','pointerdown'].forEach(ev=>document.addEventListener(ev,()=>{if(remoteReady)resetIdleTimer();},{passive:true}));
   document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal-overlay.show').forEach(m=>m.classList.remove('show'));});
