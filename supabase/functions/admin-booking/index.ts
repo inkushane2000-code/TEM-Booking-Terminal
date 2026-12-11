@@ -15,16 +15,39 @@ function dateString(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+// Constant-time string comparison (hash both sides so lengths do not leak).
+async function safeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(a)), crypto.subtle.digest("SHA-256", enc.encode(b))]);
+  const xa = new Uint8Array(x), ya = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < xa.length; i++) diff |= xa[i] ^ ya[i];
+  return diff === 0;
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (request.method !== "POST") return json({ error: "POST required" }, 405);
   const { action, password, booking } = await request.json().catch(() => ({}));
-  const adminPassword = Deno.env.get("ADMIN_PASSWORD");
-  // Fail closed: if the secret is missing, a request without a password must not match `undefined`.
-  if (!adminPassword) return json({ error: "ADMIN_PASSWORD secret is not configured" }, 500);
-  if (typeof password !== "string" || password !== adminPassword) return json({ error: "Unauthorized" }, 401);
-  if (action === "verify") return json({ ok: true });
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  // Operators sign in with their own Supabase account (profiles.role = operator/admin).
+  // The shared ADMIN_PASSWORD only works while ALLOW_LEGACY_PASSWORD=true, as a temporary bridge.
+  let authorized = false;
+  const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (token) {
+    const { data } = await admin.auth.getUser(token);
+    const user = data?.user;
+    if (user && !user.is_anonymous) {
+      const { data: profile } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
+      authorized = profile?.role === "operator" || profile?.role === "admin";
+    }
+  }
+  if (!authorized && Deno.env.get("ALLOW_LEGACY_PASSWORD") === "true") {
+    const adminPassword = Deno.env.get("ADMIN_PASSWORD");
+    authorized = !!adminPassword && typeof password === "string" && await safeEqual(password, adminPassword);
+  }
+  if (!authorized) return json({ error: "Unauthorized" }, 401);
+  if (action === "verify") return json({ ok: true });
   if (action === "list") {
     const { data, error } = await admin
       .from("bookings")
@@ -249,6 +272,7 @@ Deno.serve(async (request) => {
     return json({ signedUrl: data.signedUrl });
   }
   if (action === "delete") {
+    if (typeof booking?.id !== "string") return json({ error: "Booking ID is required" }, 400);
     const { error } = await admin.from("bookings").update({ status: "cancelled", cancelled_at: new Date().toISOString() }).eq("id", booking.id);
     if (error) return json({ error: error.message }, 400);
     return json({ ok: true });

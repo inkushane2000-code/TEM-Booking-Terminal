@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=17">
 </head>
 <body>
 
@@ -73,7 +73,7 @@
         </div>
       </div>
       <div class="hero-art">
-        <img class="hero-image" src="assets/talos-l120c.png" alt="Talos L120C transmission electron microscope">
+        <img class="hero-image" src="assets/talos-l120c.webp" alt="Talos L120C transmission electron microscope">
       </div>
     </div>
 
@@ -102,14 +102,15 @@
         </table>
 
         <div class="legend">
-          <div class="legend-item"><span class="legend-dot" style="background:#9fd8b8"></span>Available</div>
-          <div class="legend-item"><span class="legend-dot" style="background:var(--blue-600)"></span>Booked</div>
-          <div class="legend-item"><span class="legend-dot" style="background:#dfe3ec;border:1px solid #c5ccdb"></span>Maintenance</div>
-          <div class="legend-item"><span class="legend-dot" style="background:#efb4ae"></span>Unavailable — operator already booked</div>
-          <div class="legend-item"><span class="legend-dot" style="background:#d7c2f5"></span>Reserved for Super Users</div>
-          <div class="legend-item"><span class="legend-dot" style="background:#dfd0ef"></span>Administrative break (Wed &amp; Fri 4–5 PM)</div>
-          <div class="legend-item"><span class="legend-dot" style="background:#bfe3f2"></span>External users only (Mon &amp; Tue 4–5 PM)</div>
-          <div class="legend-item"><span class="legend-dot" style="background:#ffd9a8"></span>IISc holiday</div>
+          <div class="legend-item"><span class="legend-dot slot-selected-dot" aria-hidden="true"></span>Your selection</div>
+          <div class="legend-item"><span class="legend-dot slot-available" aria-hidden="true"></span>Available</div>
+          <div class="legend-item"><span class="legend-dot slot-booked" aria-hidden="true"></span>Booked</div>
+          <div class="legend-item"><span class="legend-dot slot-maintenance" aria-hidden="true"></span>Maintenance</div>
+          <div class="legend-item"><span class="legend-dot slot-restricted" aria-hidden="true"></span>Unavailable — operator already booked</div>
+          <div class="legend-item"><span class="legend-dot slot-reserved" aria-hidden="true"></span>Reserved for Super Users</div>
+          <div class="legend-item"><span class="legend-dot slot-administrative" aria-hidden="true"></span>Administrative break (Wed &amp; Fri 4–5 PM)</div>
+          <div class="legend-item"><span class="legend-dot slot-external" aria-hidden="true"></span>External users only (Mon &amp; Tue 4–5 PM)</div>
+          <div class="legend-item"><span class="legend-dot slot-holiday" aria-hidden="true"></span>IISc holiday</div>
         </div>
       </div>
       <div class="panel links-panel">
@@ -128,6 +129,8 @@
         <div class="window-banner" id="windowBanner"></div>
         <p class="panel-copy">Enter your details, choose an available slot, and attach the signed User Form. Booking is immediate — there is no approval queue.</p>
 
+        <p class="required-note"><span class="required">*</span> required</p>
+        <div class="form-section" role="heading" aria-level="3">Your details</div>
         <div class="field">
           <label for="fUserName">Student / User Name <span class="required">*</span></label>
           <input type="text" id="fUserName" placeholder="e.g. Ajinkya Ranade" autocomplete="name">
@@ -155,6 +158,7 @@
           <label for="fDepartment">Department</label>
           <input type="text" id="fDepartment" placeholder="e.g. Molecular Biophysics Unit (optional)">
         </div>
+        <div class="form-section" role="heading" aria-level="3">Session</div>
         <div class="field">
           <label for="fSpecimen">Type of Specimen <span class="required">*</span></label>
           <input type="text" id="fSpecimen" placeholder="e.g. tissue section, purified particles, resin section">
@@ -173,6 +177,7 @@
           <div class="slot-chips" id="slotChips" role="group" aria-label="Time slots"></div>
           <div class="field-hint">Tap one or more slots for this date, or pick them in the schedule. Use a new registration for another day.</div>
         </div>
+        <div class="form-section" role="heading" aria-level="3">Signed form</div>
         <div class="field">
           <label for="fUserForm">Attach Completed User Form <span class="required">*</span></label>
           <div class="file-drop" id="fileDrop">
@@ -197,7 +202,7 @@
     </div>
 
     <div id="operatorView" style="display:none;">
-      <div class="panel forms-hero"><h2>Operator Console</h2><p>Facility-side controls for the single operator managing both instruments. Every action here is checked by the server against the operator password.</p></div>
+      <div class="panel forms-hero"><h2>Operator Console</h2><p>Facility-side controls for the single operator managing both instruments. Every action here is checked by the server against your operator account.</p></div>
       <div class="operator-grid">
         <div class="panel operator-card"><h3>Slot Controls</h3><p>Block a date and time slot for maintenance or facility reasons. A maintenance block prevents bookings on every instrument for that slot.</p><div class="field"><label for="opDate">Date</label><input type="date" id="opDate"></div><div class="field"><label for="opSlot">Slot</label><div class="select-wrap"><select id="opSlot"></select></div></div><div class="field"><label for="opInstrument">Instrument</label><div class="select-wrap"><select id="opInstrument"></select></div></div><button class="btn btn-secondary" id="btnMaintenance">Toggle Maintenance</button></div>
         <div class="panel operator-card holiday-card"><h3>IISc Holidays</h3><p>Students cannot book on these dates. The IISc Public Relations Office list is checked twice a day and loaded automatically when a new or revised list is published. Add extra closures here; removed dates stay removed.</p><div class="holiday-sync"><div id="holidaySyncStatus" class="holiday-sync-status">Checking sync status…</div><button class="btn btn-secondary" id="btnSyncHolidays" type="button">Check IISc now</button></div><div class="holiday-add"><div class="field"><label for="holidayDate">Date</label><input type="date" id="holidayDate"></div><div class="field"><label for="holidayName">Holiday</label><input type="text" id="holidayName" placeholder="e.g. Diwali (Deepavali)"></div><button class="btn btn-primary" id="btnAddHoliday" type="button">Add holiday</button></div><div id="holidayList" class="holiday-list"></div></div>
@@ -214,16 +219,16 @@
       <div class="instruments-grid">
         <div class="instrument-card">
           <div class="glow-visuals">
-            <div class="instrument-visual"><img class="instrument-photo" src="assets/tedpella-glow-discharge.png" alt="Tedpella glow discharging unit"></div>
-            <div class="instrument-visual"><img class="instrument-photo" src="assets/quorum-glow-discharge.png" alt="Quorum glow discharging unit"></div>
+            <div class="instrument-visual"><img loading="lazy" decoding="async" class="instrument-photo" src="assets/tedpella-glow-discharge.webp" alt="Tedpella glow discharging unit"></div>
+            <div class="instrument-visual"><img loading="lazy" decoding="async" class="instrument-photo" src="assets/quorum-glow-discharge.webp" alt="Quorum glow discharging unit"></div>
           </div>
           <div class="instrument-card-body"><span class="instrument-kicker">Specimen preparation</span><h3>Glow Discharging Units</h3><p>The Tedpella and Quorum glow discharging units treat grids and substrates by modifying surface wettability, helping aqueous specimens spread evenly and adhere reliably before imaging.</p><ul class="instrument-specs"><li>Glow discharge treatment for TEM grids and substrates</li><li>Improves sample spreading and adhesion</li><li>Use the approved facility protocol for treatment settings</li><li>Completed signed User Form required</li></ul></div>
         </div>
-        <div class="instrument-card"><div class="instrument-visual"><img class="instrument-photo" src="assets/leica-dryer.png" alt="Leica Dryer"></div><div class="instrument-card-body"><span class="instrument-kicker">Grid preparation</span><h3>Leica Dryer</h3><p>The Leica Dryer is used to dry grids after sample application, allowing liquid to evaporate in a controlled way while the specimen settles evenly on the grid.</p><ul class="instrument-specs"><li>Controlled drying of prepared microscopy grids</li><li>Supports consistent specimen deposition</li><li>Confirm drying settings with the facility operator</li></ul></div></div>
-        <div class="instrument-card"><div class="instrument-visual"><img class="instrument-photo talos-photo" src="assets/talos-l120c.png" alt="Talos L120C transmission electron microscope"></div><div class="instrument-card-body"><span class="instrument-kicker">Transmission electron microscopy</span><span class="bookable-badge">Bookable online</span><h3>Talos L120C</h3><p>The Talos L120C is a 120 kV transmission electron microscope for routine imaging, screening, and analytical applications.</p><ul class="instrument-specs"><li>Suitable for routine imaging and sample screening</li><li>Supports analytical microscopy workflows</li><li>Confirm specimen type and required grid/sample format before booking</li></ul></div></div>
-        <div class="instrument-card"><div class="instrument-visual"><img class="instrument-photo" src="assets/leica-glass-maker.png" alt="Leica Glass Maker"></div><div class="instrument-card-body"><span class="instrument-kicker">Knife preparation</span><h3>Leica Glass Maker</h3><p>The Leica Glass Maker heats and shapes glass strips to produce clean, consistent glass knives. These knives are then used for ultrathin sectioning in the ultramicrotome.</p><ul class="instrument-specs"><li>Creates glass knives for ultrathin sectioning</li><li>Supports repeatable knife preparation</li><li>Use approved glass strips and facility procedures</li></ul></div></div>
-        <div class="instrument-card"><div class="instrument-visual leica-visual"><img class="instrument-photo leica-photo" src="assets/leica-uc7.png" alt="Leica UC7 ultramicrotome"></div><div class="instrument-card-body"><span class="instrument-kicker">Precision specimen preparation</span><span class="bookable-badge">Bookable online</span><h3>Leica UC7 Ultramicrotome</h3><p>The Leica UC7 uses a prepared glass or diamond knife to cut resin-embedded specimens into ultrathin sections for TEM analysis.</p><ul class="instrument-specs"><li>Precision sectioning for resin-embedded specimens</li><li>Produces ultrathin sections for TEM analysis</li><li>Resin block and suitable knife must be ready</li></ul></div></div>
-        <div class="instrument-card"><div class="instrument-visual"><img class="instrument-photo" src="assets/quanta-200-sem.png" alt="Quanta 200 SEM"></div><div class="instrument-card-body"><span class="instrument-kicker">Scanning electron microscopy</span><h3>Quanta 200 SEM</h3><p>The Quanta 200 SEM provides high-resolution surface imaging and elemental analysis for biological and material specimens.</p><ul class="instrument-specs"><li>Scanning electron microscopy for surface morphology</li><li>Supports imaging across multiple operating modes</li><li>Confirm specimen mounting and coating requirements</li></ul></div></div>
+        <div class="instrument-card"><div class="instrument-visual"><img loading="lazy" decoding="async" class="instrument-photo" src="assets/leica-dryer.webp" alt="Leica Dryer"></div><div class="instrument-card-body"><span class="instrument-kicker">Grid preparation</span><h3>Leica Dryer</h3><p>The Leica Dryer is used to dry grids after sample application, allowing liquid to evaporate in a controlled way while the specimen settles evenly on the grid.</p><ul class="instrument-specs"><li>Controlled drying of prepared microscopy grids</li><li>Supports consistent specimen deposition</li><li>Confirm drying settings with the facility operator</li></ul></div></div>
+        <div class="instrument-card"><div class="instrument-visual"><img loading="lazy" decoding="async" class="instrument-photo talos-photo" src="assets/talos-l120c.webp" alt="Talos L120C transmission electron microscope"></div><div class="instrument-card-body"><span class="instrument-kicker">Transmission electron microscopy</span><span class="bookable-badge">Bookable online</span><h3>Talos L120C</h3><p>The Talos L120C is a 120 kV transmission electron microscope for routine imaging, screening, and analytical applications.</p><ul class="instrument-specs"><li>Suitable for routine imaging and sample screening</li><li>Supports analytical microscopy workflows</li><li>Confirm specimen type and required grid/sample format before booking</li></ul></div></div>
+        <div class="instrument-card"><div class="instrument-visual"><img loading="lazy" decoding="async" class="instrument-photo" src="assets/leica-glass-maker.webp" alt="Leica Glass Maker"></div><div class="instrument-card-body"><span class="instrument-kicker">Knife preparation</span><h3>Leica Glass Maker</h3><p>The Leica Glass Maker heats and shapes glass strips to produce clean, consistent glass knives. These knives are then used for ultrathin sectioning in the ultramicrotome.</p><ul class="instrument-specs"><li>Creates glass knives for ultrathin sectioning</li><li>Supports repeatable knife preparation</li><li>Use approved glass strips and facility procedures</li></ul></div></div>
+        <div class="instrument-card"><div class="instrument-visual leica-visual"><img loading="lazy" decoding="async" class="instrument-photo leica-photo" src="assets/leica-uc7.webp" alt="Leica UC7 ultramicrotome"></div><div class="instrument-card-body"><span class="instrument-kicker">Precision specimen preparation</span><span class="bookable-badge">Bookable online</span><h3>Leica UC7 Ultramicrotome</h3><p>The Leica UC7 uses a prepared glass or diamond knife to cut resin-embedded specimens into ultrathin sections for TEM analysis.</p><ul class="instrument-specs"><li>Precision sectioning for resin-embedded specimens</li><li>Produces ultrathin sections for TEM analysis</li><li>Resin block and suitable knife must be ready</li></ul></div></div>
+        <div class="instrument-card"><div class="instrument-visual"><img loading="lazy" decoding="async" class="instrument-photo" src="assets/quanta-200-sem.webp" alt="Quanta 200 SEM"></div><div class="instrument-card-body"><span class="instrument-kicker">Scanning electron microscopy</span><h3>Quanta 200 SEM</h3><p>The Quanta 200 SEM provides high-resolution surface imaging and elemental analysis for biological and material specimens.</p><ul class="instrument-specs"><li>Scanning electron microscopy for surface morphology</li><li>Supports imaging across multiple operating modes</li><li>Confirm specimen mounting and coating requirements</li></ul></div></div>
       </div>
     </div>
 
@@ -337,13 +342,17 @@
   </div>
 </div>
 
-<div class="toast" id="toast"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 13l4 4L19 7"/></svg><span id="toastMsg">Slot booked</span></div>
+<!-- Mobile: selection summary that jumps to the booking form -->
+<div class="mobile-bar" id="mobileBar" hidden><span id="mobileBarText"></span><button type="button" class="btn btn-primary" id="mobileBarGo">Continue to booking</button></div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 13l4 4L19 7"/></svg><span id="toastMsg">Slot booked</span></div>
 
 <div class="modal-overlay" id="adminLockModal">
   <div class="modal-box">
     <div class="modal-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><path d="M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z"/><path d="M12 15v3"/></svg></div>
     <h3>Operator Console</h3>
-    <p>Enter the administrator password to access facility controls.</p>
+    <p>Sign in with your operator account to access facility controls.</p>
+    <div class="field"><label for="adminEmail">Email</label><input type="email" id="adminEmail" autocomplete="username"></div>
     <div class="field"><label for="adminPassword">Password</label><input type="password" id="adminPassword" autocomplete="current-password"></div>
     <div class="modal-actions"><button class="btn btn-secondary" id="adminCancel">Cancel</button><button class="btn btn-primary" id="adminUnlock">Unlock</button></div>
   </div>
@@ -370,6 +379,6 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script src="script.js?v=19"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
+<script src="script.js?v=23"></script>

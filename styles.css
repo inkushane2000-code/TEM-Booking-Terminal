@@ -791,3 +791,61 @@
 .slot-external{background:#eaf6fb;color:#1f6585;border-color:#bfe3f2;}
 .field-hint{font-size:12px;color:var(--muted,#6b7488);margin-top:4px;}
 .ext-tag{display:inline-block;padding:0 7px;border-radius:999px;background:#eaf6fb;color:#1f6585;font-size:11px;font-weight:600;}
+
+/* ===== Round 1: accessibility, contrast, calmer hover (v15) ===== */
+:root{--muted-2:#667085;--green-600:#12704a;}
+/* Large containers should not jump under the cursor; only small clickable cards lift. */
+.hero:hover,.panel:hover,.operator-card:hover,.booking-card:hover,.reg-window:hover,.support-card:hover,.guideline-card:hover,.instrument-card:hover{transform:none;}
+/* Keyboard focus everywhere */
+.slot:focus-visible,.nav-item:focus-visible,.day-tab:focus-visible,.ql-item:focus-visible,.btn:focus-visible,
+.week-btn:focus-visible,.hint-link:focus-visible,.guideline-link:focus-visible,.pi-choice:focus-visible,
+.booking-service-retry:focus-visible,.file-drop input:focus-visible+.file-drop-inner{outline:2px solid var(--blue-600);outline-offset:2px;}
+.sidebar .nav-item:focus-visible{outline-color:#9fb4ff;}
+.field select:focus-visible,.field input:focus-visible,.field textarea:focus-visible{box-shadow:0 0 0 3px rgba(47,92,246,.45);}
+/* Slots are buttons now */
+button.slot{font-family:inherit;width:100%;appearance:none;-webkit-appearance:none;}
+.slot[aria-disabled="true"]{cursor:not-allowed;}
+.slot-selected{background:var(--blue-600);color:#fff;border-color:var(--blue-600);outline:2px solid #1c2b7a;outline-offset:1px;}
+.legend-dot.slot-selected-dot{background:var(--blue-600);outline:2px solid #1c2b7a;outline-offset:1px;}
+.legend-dot[class*="slot-"]{min-height:0;height:12px;width:12px;padding:0;border-radius:4px;display:inline-block;flex:none;}
+/* Contrast (WCAG AA) */
+.slot-maintenance{color:#566074;}
+.slot-available{color:#12704a;}
+.rw-countdown span{color:#aab4d0;font-size:10px;}
+.day-tab .dhol{font-size:11px;color:#8a4f00;}
+@media (max-width:680px){.day-tab .dhol{font-size:10px;}.slot{font-size:11px;}}
+
+/* ===== Round 2: state cues, grouped form, mobile bar, polish (v17) ===== */
+/* Non-colour cue: hatching on every slot that cannot be booked */
+.slot-restricted,.slot-reserved,.slot-administrative,.slot-maintenance,.slot-holiday,.slot-external{
+  background-image:repeating-linear-gradient(135deg,rgba(0,0,0,.045) 0 6px,transparent 6px 12px);}
+.slot-external{cursor:pointer;} /* bookable by external users: keep hatch light */
+.slot-booked{background-image:none;}
+.legend{gap:8px 16px;}
+/* Booking form sections */
+.form-section{grid-column:1 / -1;margin:18px 0 10px;padding-top:12px;border-top:1px solid var(--line);font:700 11.5px/1 'Inter',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#566074;}
+.required-note{grid-column:1 / -1;margin:-6px 0 0;font-size:12px;color:var(--muted);}
+.required-note .required{color:#c23b34;}
+.required-note+.form-section{margin-top:10px;border-top:0;padding-top:0;}
+/* Loading state on the confirm button */
+.btn.is-loading{position:relative;opacity:.85;cursor:progress;}
+.btn.is-loading::after{content:"";display:inline-block;width:14px;height:14px;margin-left:10px;vertical-align:-2px;border:2px solid rgba(255,255,255,.5);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+@media (prefers-reduced-motion:reduce){.btn.is-loading::after{animation:none;}}
+/* Disabled primary stays recognisable */
+.btn-primary:disabled{background:var(--blue-600);color:#fff;opacity:.45;cursor:not-allowed;box-shadow:none;}
+/* Success modal is green, not amber */
+.confirm-modal .modal-icon{background:#12704a;}
+/* Operator Console is a staff link: set it apart */
+.nav-item[data-view="operator"]{margin-top:14px;border-top:1px solid rgba(255,255,255,.1);border-radius:0 0 11px 11px;opacity:.8;}
+.nav-item[data-view="operator"]:hover,.nav-item[data-view="operator"].active{opacity:1;}
+/* Mobile selection bar */
+.mobile-bar{display:none;}
+@media (max-width:980px){
+  .mobile-bar:not([hidden]){display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(35,52,93,.12);}
+  .mobile-bar span{font-size:13px;font-weight:600;color:var(--ink);min-width:0;}
+  .mobile-bar .btn{width:auto;flex:none;margin:0;padding:10px 16px;font-size:13px;}
+  .main{padding-bottom:84px;}
+}
+/* Fade hint for the scrolling mobile nav */
+@media (max-width:760px){.sidebar .nav{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);}}
