@@ -97,7 +97,7 @@
     let ok=false;
     try{const {data,error}=await supabaseClient.rpc('is_super_user',{p_name:name,p_pi:pi});if(!error)ok=data===true;else if(!/is_super_user/.test(error.message||''))console.error('Super User check failed',error);}catch(e){console.error('Super User check failed',e);}
     if(seq!==superSeq)return;
-    superState={ok,key};renderAll();
+    superState={ok,key};if(ok)refreshRemoteBookings().catch(e=>console.error('Refresh failed',e));else renderAll();
   }
   // Sessions a Super User can book right now (reserved slots within 24 h of starting). Only shown to listed Super Users.
   function superSessions(){
@@ -175,11 +175,14 @@
   // and (for an unlocked operator) the admin list fill in full rows by id.
   async function refreshRemoteBookings(){
     if(!supabaseClient||!remoteReady)return;
-    const [slots,own,maintenance,holidayRows]=await Promise.all([
+    const superArgs={p_name:document.getElementById('fUserName')?.value.trim()||'',p_pi:document.getElementById('fPiName')?.value.trim()||''};
+    const [slots,own,maintenance,holidayRows,superRows]=await Promise.all([
       supabaseClient.rpc('booked_slots'),
       supabaseClient.from('bookings').select('*').eq('status','confirmed'),
       supabaseClient.from('maintenance_slots').select('instrument_id,session_date,slot'),
-      supabaseClient.from('holidays').select('holiday_date,name').gte('holiday_date',iso(addDays(new Date(),-14)))
+      supabaseClient.from('holidays').select('holiday_date,name').gte('holiday_date',iso(addDays(new Date(),-14))),
+      // Today's and the next days' reserved slots are only revealed to a listed Super User (checked on the server).
+      superState.ok?supabaseClient.rpc('super_slots',superArgs):Promise.resolve({data:[]})
     ]);
     // Holidays are optional until the table exists, so an older database keeps working.
     if(!holidayRows.error)holidays=Object.fromEntries((holidayRows.data||[]).map(h=>[h.holiday_date,h.name]));
@@ -188,7 +191,7 @@
     if(own.error)throw own.error;
     if(maintenance.error)throw maintenance.error;
     const byId=new Map();
-    [...(slots.data||[]),...(own.data||[])].forEach(r=>byId.set(r.id,{...byId.get(r.id),...r}));
+    [...(slots.data||[]),...(superRows.data||[]),...(own.data||[])].forEach(r=>byId.set(r.id,{...byId.get(r.id),...r}));
     applyRemoteRows([...byId.values()]);
     applyRemoteMaintenance(maintenance.data||[]);
     refreshPiUsage();
