@@ -58,6 +58,8 @@
     return addDays(today,day===0?1:1-day);
   }
   let weekStart=targetWeek();
+  let viewWeek='upcoming'; // 'upcoming' (bookable window) or 'current' (this week, for Super User slots and viewing)
+  function weekForView(){return viewWeek==='current'?bookingCycleWeek():targetWeek();}
   let selectedDayIdx=0;
   let pendingBooking=null;
 
@@ -80,6 +82,25 @@
     return String(institution||'').trim()?'external':'';
   }
   // A slot the person filling the form may book (external-only slots open up for external users).
+  // ---- Super Users: listed people may book the reserved slots from 24 h before the session ----
+  const SUPER_ADVANCE_HOURS=24;
+  let superState={ok:false,key:''},superTimer=null,superSeq=0;
+  function slotStartAt(dateISO,slot){const [h,m]=SLOT_STARTS[slot]||[0,0],[y,mo,da]=dateISO.split('-').map(Number);return new Date(Date.UTC(y,mo-1,da,h,m)-IST_OFFSET);}
+  function superOpensAt(dateISO,slot){return new Date(slotStartAt(dateISO,slot).getTime()-SUPER_ADVANCE_HOURS*36e5);}
+  function inTargetWeek(dateISO){const a=iso(targetWeek()),b=iso(addDays(targetWeek(),WEEK_LEN-1));return dateISO>=a&&dateISO<=b;}
+  // Regular slots follow the Friday-Sunday window for the upcoming week; reserved slots are decided by effectiveStatus.
+  function windowOpenFor(dateISO,slot){return RESERVED_SLOTS.includes(slot)?true:(isBookingWindowOpen()&&inTargetWeek(dateISO));}
+  function fmtOpens(d){return d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',hour:'numeric',minute:'2-digit'}).replace(/\b(am|pm)\b/,m=>m.toUpperCase());}
+  function scheduleSuperCheck(){clearTimeout(superTimer);superTimer=setTimeout(checkSuperUser,350);}
+  async function checkSuperUser(){
+    const name=document.getElementById('fUserName')?.value.trim()||'',pi=document.getElementById('fPiName')?.value.trim()||'',key=name.toLowerCase()+'|'+pi.toLowerCase(),seq=++superSeq;
+    if(!name||!pi||!remoteReady){const was=superState.ok;superState={ok:false,key:''};if(was){renderSchedule();renderStatus();}return;}
+    if(key===superState.key)return;
+    let ok=false;
+    try{const {data,error}=await supabaseClient.rpc('is_super_user',{p_name:name,p_pi:pi});if(!error)ok=data===true;else if(!/is_super_user/.test(error.message||''))console.error('Super User check failed',error);}catch(e){console.error('Super User check failed',e);}
+    if(seq!==superSeq)return;
+    superState={ok,key};renderSchedule();renderStatus();
+  }
   function bookableFor(rec,userType=userTypeFor(document.getElementById('fInstitution')?.value,document.getElementById('fEmail')?.value)){return rec.status==='available'||(rec.status==='external'&&userType==='external');}
   function effectiveStatus(instr,dateISO,slot){
     if(holidays[dateISO]&&state[keyFor(instr,dateISO,slot)]?.status!=='booked')return {status:'holiday',name:holidays[dateISO]};
@@ -87,7 +108,12 @@
     if(maintenance)return maintenance;
     const own=state[keyFor(instr,dateISO,slot)];
     if(own?.status==='booked') return own;
-    if(RESERVED_SLOTS.includes(slot))return {status:'reserved'};
+    if(RESERVED_SLOTS.includes(slot)){
+      if(!superState.ok)return {status:'reserved'};
+      const at=superOpensAt(dateISO,slot);
+      if(Date.now()<at.getTime())return {status:'reserved',early:true,opensAt:at};
+      if(Date.now()>=slotStartAt(dateISO,slot).getTime())return {status:'reserved',started:true};
+    }
     const date=new Date(dateISO+'T00:00:00');
     if((date.getDay()===3||date.getDay()===5)&&slot===ADMIN_BREAK_SLOT)return {status:'administrative'};
     if((date.getDay()===1||date.getDay()===2)&&slot===EXTERNAL_SLOT&&!INSTRUMENTS.some(x=>state[keyFor(x.key,dateISO,slot)]?.status==='booked'))return {status:'external'};
@@ -158,6 +184,7 @@
       remoteUser=data.user;
     }
     remoteReady=true;
+    checkSuperUser();
     await refreshRemoteBookings();
     if(remoteChannel)await supabaseClient.removeChannel(remoteChannel);
     subscribeToRemoteBookings();
@@ -305,6 +332,15 @@
     return data.map(row=>({id:row.booking_code,remoteId:row.id,slot:row.slot,formPath,createdAt:row.created_at}));
   }
   function fmtRange(){const end=addDays(weekStart,4);return `${weekStart.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})} – ${end.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})}`;}
+  function renderWeekSwitch(){
+    const sw=document.getElementById('weekSwitch'),h=document.getElementById('scheduleTitle');if(!sw)return;
+    const two=+bookingCycleWeek()!==+targetWeek();sw.hidden=!two;
+    sw.querySelectorAll('button').forEach(b=>{const on=b.dataset.week===viewWeek;b.classList.toggle('is-on',on);b.setAttribute('aria-pressed',String(on));});
+    if(h)h.textContent=viewWeek==='current'?'This Week’s Availability':'Upcoming Week Availability';
+  }
+  document.addEventListener('click',e=>{const b=e.target.closest('#weekSwitch button');if(!b||b.dataset.week===viewWeek)return;viewWeek=b.dataset.week;
+    const w=weekForView(),idx=Math.round((istToday()-w)/864e5);selectedDayIdx=viewWeek==='current'&&idx>=0&&idx<WEEK_LEN?idx:0;
+    const date=document.getElementById('fDate');if(date)date.value='';[...document.getElementById('fSlot').options].forEach(o=>o.selected=false);renderAll();});
   function selectedDate(){return document.getElementById('fDate').value;}
   function getForm(){return {
     user:document.getElementById('fUserName').value.trim(),pi:document.getElementById('fPiName').value.trim(),
@@ -345,16 +381,16 @@
       DASHBOARD_INSTRUMENTS.forEach(instr=>{const td=document.createElement('td'),rec=effectiveStatus(instr.key,dISO,slot),[txt,cls]=statusLabel(rec.status),div=document.createElement('button');div.type='button';div.className='slot '+cls;
         const selectedSlots=getForm().slots,selected=document.getElementById('fInstrument').value===instr.key&&selectedDate()===dISO&&selectedSlots.includes(slot);if(selected)div.classList.add('slot-selected');
         if(rec.status==='booked')div.innerHTML='<div>Booked</div><div class="stime">'+esc(rec.user||'Reserved')+'</div>';
-        else if(rec.status==='reserved')div.innerHTML='<div>Reserved for Super Users</div>';
+        else if(rec.status==='reserved')div.innerHTML='<div>Reserved for Super Users</div>'+(rec.early?'<div class="stime">You can book from '+esc(fmtOpens(rec.opensAt))+'</div>':'');
         else if(rec.status==='restricted')div.innerHTML='<div>Unavailable</div><div class="stime">'+instrumentName(rec.by)+' booked</div>';
         else if(rec.status==='holiday')div.innerHTML='<div>IISc holiday</div><div class="stime">'+esc(rec.name)+'</div>';
         else if(rec.status==='maintenance')div.innerHTML='<div>Maintenance</div><div class="stime">Facility hold</div>';
         else if(rec.status==='administrative')div.innerHTML='<div>Administrative Break</div><div class="stime">Booking unavailable</div>';
         else if(rec.status==='external')div.innerHTML='<div>External users only</div><div class="stime">Non-IISc users</div>';
         else div.innerHTML='<div>'+(selected?'✓ Selected':txt)+'</div>';
-        const canPick=bookableFor(rec)&&isBookingWindowOpen();
+        const canPick=bookableFor(rec)&&windowOpenFor(dISO,slot);
         const dayLabel=d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
-        div.setAttribute('aria-label',`${instr.name}, ${dayLabel}, ${SLOT_LABELS[slot]}: ${selected?'Selected':canPick?'Available':(rec.status==='available'?'Booking window closed':txt)}`);
+        div.setAttribute('aria-label',`${instr.name}, ${dayLabel}, ${SLOT_LABELS[slot]}: ${selected?'Selected':canPick?'Available':(rec.status==='available'?(RESERVED_SLOTS.includes(slot)?'Reserved':'Booking window closed'):txt)}`);
         if(canPick)div.setAttribute('aria-pressed',selected?'true':'false');else div.setAttribute('aria-disabled','true');
         if(canPick)div.onclick=()=>{document.getElementById('fInstrument').value=instr.key;document.getElementById('fDate').value=dISO;const slotOption=document.getElementById('fSlot').options[slot];slotOption.selected=!slotOption.selected;renderAll();};
         td.appendChild(div);tr.appendChild(td);});body.appendChild(tr);}
@@ -419,19 +455,20 @@
   }
   function renderSlotChips(){
     const wrap=document.getElementById('slotChips'),select=document.getElementById('fSlot');if(!wrap)return;
-    const f=getForm(),open=isBookingWindowOpen(),q=piState.status==='match'?piQuota(f.date):null,capped=q&&f.slots.length>=q.left;
+    const f=getForm(),q=piState.status==='match'?piQuota(f.date):null,capped=q&&f.slots.filter(sl=>!RESERVED_SLOTS.includes(sl)).length>=q.left;
     wrap.innerHTML=SLOT_ORDER.map(slot=>{const label=SLOT_LABELS[slot];
-      const rec=effectiveStatus(f.instr,f.date,slot),st=rec.status,can=bookableFor(rec,f.userType),on=select.options[slot]?.selected,ok=can&&open&&!(capped&&!on);
-      const why=!open?'Booking window closed':st==='external'&&!can?'External (non-IISc) users only':!can?statusLabel(st)[0]:capped?'PI limit reached':'';
+      const rec=effectiveStatus(f.instr,f.date,slot),st=rec.status,can=bookableFor(rec,f.userType),open=windowOpenFor(f.date,slot),on=select.options[slot]?.selected,ok=can&&open&&!(capped&&!on&&!RESERVED_SLOTS.includes(slot));
+      const why=!open?'Booking window closed':st==='reserved'&&rec.early?'Super Users can book from '+fmtOpens(rec.opensAt):st==='reserved'?'Reserved for Super Users':st==='external'&&!can?'External (non-IISc) users only':!can?statusLabel(st)[0]:capped&&!RESERVED_SLOTS.includes(slot)?'PI limit reached':'';
       return `<button type="button" class="slot-chip${on?' is-on':''}" data-slot="${slot}" aria-pressed="${on?'true':'false'}"${ok||on?'':' disabled'} title="${esc(why)}">${label.replace(' – ','–')}</button>`;
     }).join('');
     wrap.querySelectorAll('.slot-chip').forEach(chip=>chip.onclick=()=>{const o=select.options[Number(chip.dataset.slot)];o.selected=!o.selected;select.dispatchEvent(new Event('change'));});
   }
   function renderUserTypeHint(f){
     const el=document.getElementById('userTypeHint');if(!el)return;
+    const sup=superState.ok?' <span class="super-badge">Super User</span> You can also book the reserved 9:30 AM and 12:30 PM slots, from 24 hours before each session'+(+bookingCycleWeek()!==+targetWeek()?' (use <b>This week</b> above for tomorrow’s slots).':'.'):'';
     if(f.userType==='iisc')el.innerHTML=IISC_EMAIL.test(f.email)&&!isIiscInstitution(f.institution)?'<b>Internal (IISc) user</b> — your iisc.ac.in email marks you as IISc.':'<b>Internal (IISc) user.</b> Monday &amp; Tuesday 4:00–5:00 PM are reserved for external users.';
     else if(f.userType==='external')el.innerHTML='<b>External user</b> — you can also book Monday &amp; Tuesday 4:00–5:00 PM.';
-    else el.innerHTML='IISc users are internal. Users from any other institution are external and can also book Monday &amp; Tuesday 4:00–5:00 PM.';
+    else el.innerHTML='IISc users are internal. Users from any other institution are external and can also book Monday &amp; Tuesday 4:00–5:00 PM.';    if(sup)el.innerHTML+='<br>'+sup;
   }
   function renderMobileBar(f){
     const bar=document.getElementById('mobileBar');if(!bar)return;
@@ -441,24 +478,28 @@
   function renderStatus(){
     renderSlotChips();renderUserTypeHint(getForm());
     const f=getForm(),records=f.slots.map(slot=>effectiveStatus(f.instr,f.date,slot)),pill=document.getElementById('statusPill'),btn=document.getElementById('btnBook');
-    let html=''; if(!isBookingWindowOpen()){pill.className='status-pill status-maintenance';html='Booking window closed';}
+    const windowOk=f.slots.every(sl=>windowOpenFor(f.date,sl)),regSlots=f.slots.filter(sl=>!RESERVED_SLOTS.includes(sl));
+    let html=''; if(!f.slots.length&&!isBookingWindowOpen()&&!superState.ok){pill.className='status-pill status-maintenance';html='Booking window closed';}
+    else if(f.slots.length&&!windowOk){pill.className='status-pill status-maintenance';html=isBookingWindowOpen()&&!inTargetWeek(f.date)?'Regular slots can only be booked for the upcoming week (Mon–Fri)':'Booking window closed';}
     else if(holidays[f.date]){pill.className='status-pill status-maintenance';html=`IISc holiday (${esc(holidays[f.date])}) — the facility is closed`;}
     else if(!f.slots.length){pill.className='status-pill status-maintenance';html='Select at least one time slot';}
     else if(!f.institution){pill.className='status-pill status-maintenance';html='Enter your institution';}
     else if(records.some(rec=>rec.status==='external'&&f.userType!=='external')){pill.className='status-pill status-maintenance';html='4:00–5:00 PM on Monday and Tuesday is for external (non-IISc) users only';}
     else if(piState.status==='ambiguous'){pill.className='status-pill status-maintenance';html='Choose your PI from the list';}
-    else if(piState.status==='match'&&piQuota(f.date).dayUsed+f.slots.length>PI_DAY_MAX){const q=piQuota(f.date);pill.className='status-pill status-taken';html=q.dayFull?`${esc(piState.pi.name)} already has ${PI_DAY_MAX} slots on this day`:`${esc(piState.pi.name)} can book ${PI_DAY_MAX-q.dayUsed} more slot${PI_DAY_MAX-q.dayUsed===1?'':'s'} on this day`;}
-    else if(piState.status==='match'&&piQuota(f.date).weekUsed+f.slots.length>PI_WEEK_MAX){const q=piQuota(f.date);pill.className='status-pill status-taken';html=q.weekFull?`${esc(piState.pi.name)} already has ${PI_WEEK_MAX} slots this week`:`${esc(piState.pi.name)} can book ${PI_WEEK_MAX-q.weekUsed} more slot${PI_WEEK_MAX-q.weekUsed===1?'':'s'} this week`;}
+    else if(piState.status==='match'&&piQuota(f.date).dayUsed+regSlots.length>PI_DAY_MAX){const q=piQuota(f.date);pill.className='status-pill status-taken';html=q.dayFull?`${esc(piState.pi.name)} already has ${PI_DAY_MAX} slots on this day`:`${esc(piState.pi.name)} can book ${PI_DAY_MAX-q.dayUsed} more slot${PI_DAY_MAX-q.dayUsed===1?'':'s'} on this day`;}
+    else if(piState.status==='match'&&piQuota(f.date).weekUsed+regSlots.length>PI_WEEK_MAX){const q=piQuota(f.date);pill.className='status-pill status-taken';html=q.weekFull?`${esc(piState.pi.name)} already has ${PI_WEEK_MAX} slots this week`:`${esc(piState.pi.name)} can book ${PI_WEEK_MAX-q.weekUsed} more slot${PI_WEEK_MAX-q.weekUsed===1?'':'s'} this week`;}
     else if(records.every(rec=>bookableFor(rec,f.userType))){pill.className='status-pill status-available';html=`${f.slots.length} slot${f.slots.length===1?'':'s'} available — one registration`;}
     else if(records.some(rec=>rec.status==='holiday')){pill.className='status-pill status-maintenance';html=`IISc holiday (${records.find(rec=>rec.status==='holiday').name}) — the facility is closed`;}
+    else if(records.some(rec=>rec.status==='reserved'&&rec.early)){const r=records.find(x=>x.early);pill.className='status-pill status-maintenance';html='Super User slots open 24 hours before the session — from '+esc(fmtOpens(r.opensAt));}
+    else if(records.some(rec=>rec.status==='reserved'&&rec.started)){pill.className='status-pill status-maintenance';html='This Super User session has already started';}
     else if(records.some(rec=>rec.status==='reserved')){pill.className='status-pill status-maintenance';html=f.slots.filter(sl=>RESERVED_SLOTS.includes(sl)).map(sl=>SLOT_LABELS[sl].replace(' – ','–')).join(', ')+' is reserved for Super Users';}
     else if(records.some(rec=>rec.status==='restricted')){pill.className='status-pill status-taken';html='One or more selected slots are unavailable';}
     else if(records.some(rec=>rec.status==='maintenance'||rec.status==='administrative')){pill.className='status-pill status-maintenance';html='One or more selected slots are unavailable';}
     else {pill.className='status-pill status-taken';html='One or more selected slots are already booked';}
-    pill.innerHTML='<span>'+html+'</span>';const piBlocked=piState.status==='ambiguous'||piState.status==='loading'||(piState.status==='match'&&f.slots.length>piQuota(f.date).left);
+    pill.innerHTML='<span>'+html+'</span>';const piBlocked=piState.status==='ambiguous'||piState.status==='loading'||(piState.status==='match'&&regSlots.length>piQuota(f.date).left);
     renderPiMatch();
     renderMobileBar(f);
-    btn.disabled=!remoteReady||!isBookingWindowOpen()||!validForm(f)||!f.slots.length||piBlocked||!records.every(rec=>bookableFor(rec,f.userType));
+    btn.disabled=!remoteReady||!windowOk||!validForm(f)||!f.slots.length||piBlocked||!records.every(rec=>bookableFor(rec,f.userType));
   }
   function renderIdentity(){const p=profile();['fUserName','fPiName','fPhone','fEmail','fDepartment','fInstitution','fSpecimen'].forEach(id=>{const el=document.getElementById(id);if(!el.value&&p[id])el.value=p[id];});const name=document.getElementById('fUserName').value.trim()||'Guest';document.getElementById('userNameChip').textContent=name;document.getElementById('userAvatar').textContent=(name.match(/\b\w/g)||['?']).slice(0,2).join('').toUpperCase();}
   function renderBookings(){
@@ -495,7 +536,7 @@
     slotSelect.innerHTML=SLOT_LABELS.map((label,index)=>`<option value="${index}">${label}</option>`).join('');
     [...slotSelect.options].forEach(option=>{option.selected=prevSlots.includes(option.value);});
   }
-  function renderAll(){weekStart=targetWeek();document.getElementById('weekRange').textContent=fmtRange();renderOptions();renderWindow();renderDayTabs();renderDateOptions();renderSchedule();renderIdentity();renderStatus();}
+  function renderAll(){if(+bookingCycleWeek()===+targetWeek())viewWeek='upcoming';weekStart=weekForView();document.getElementById('weekRange').textContent=fmtRange();renderWeekSwitch();renderOptions();renderWindow();renderDayTabs();renderDateOptions();renderSchedule();renderIdentity();renderStatus();}
 
   function showToast(msg){const t=document.getElementById('toast');document.getElementById('toastMsg').textContent=msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),3200);}
   function switchView(view){
@@ -506,10 +547,11 @@
   document.getElementById('fInstrument').addEventListener('change',()=>{renderStatus();renderSchedule();});
   document.getElementById('fSlot').addEventListener('change',()=>{renderStatus();renderSchedule();});
   document.getElementById('fPiName').addEventListener('input',schedulePiLookup);
+  ['fUserName','fPiName'].forEach(id=>document.getElementById(id).addEventListener('input',scheduleSuperCheck));
   document.getElementById('fDate').addEventListener('change',()=>{const idx=Math.round((new Date(selectedDate()+'T00:00:00')-weekStart)/86400000);if(idx>=0&&idx<WEEK_LEN)selectedDayIdx=idx;[...document.getElementById('fSlot').options].forEach(o=>o.selected=false);renderAll();});
 
   document.getElementById('btnBook').onclick=async()=>{
-    const f=getForm();if(!isBookingWindowOpen()){showToast('Booking is open from Friday noon to Sunday 11 AM.');return;}if(!validForm(f)||!f.slots.length){showToast('Please select at least one time slot and complete all required booking details.');return;}if(!fileInput.files?.length){pendingBooking=f;showAttachModal();return;}
+    const f=getForm();if(!f.slots.every(sl=>windowOpenFor(f.date,sl))){showToast(f.slots.some(sl=>RESERVED_SLOTS.includes(sl))?'Super User slots open 24 hours before the session.':'Regular booking is open from Friday noon to Sunday 11 AM, for the upcoming week.');return;}if(!validForm(f)||!f.slots.length){showToast('Please select at least one time slot and complete all required booking details.');return;}if(!fileInput.files?.length){pendingBooking=f;showAttachModal();return;}
     const records=f.slots.map(slot=>effectiveStatus(f.instr,f.date,slot));if(!records.every(rec=>bookableFor(rec,f.userType))){showToast('One or more selected slots were just taken. Please choose available slots.');renderAll();return;}
     const file=fileInput.files[0];
     const btn=document.getElementById('btnBook');btn.disabled=true;btn.classList.add('is-loading');btn.setAttribute('aria-busy','true');btn.textContent='Saving booking…';

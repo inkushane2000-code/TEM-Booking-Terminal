@@ -121,7 +121,7 @@
   ['userType','userSort'].forEach(id=>{const el=$(id);if(el)el.addEventListener('change',renderUsers);});
   if($('bkInstr'))$('bkInstr').insertAdjacentHTML('beforeend',INSTRUMENTS.map(i=>`<option value="${i.key}">${esc(i.name)}</option>`).join(''));
   if($('dashAdd'))$('dashAdd').addEventListener('click',()=>$('btnAddOperatorBooking').click());
-  const TABS=['dashboard','bookings','users','slots','holidays','pis','notices','polls'];
+  const TABS=['dashboard','bookings','users','slots','holidays','pis','superusers','notices','polls'];
   function showTab(name,push=true){
     if(!TABS.includes(name))name='dashboard';
     TABS.forEach(t=>{
@@ -133,6 +133,7 @@
     if(name==='dashboard')loadDashPolls();
     if(name==='holidays')renderHolidayAdmin();
     if(name==='pis')loadPiAdmin();
+    if(name==='superusers')loadSuperUsers();
     if(name==='notices')loadNotices();
     if(name==='polls')loadPolls();
     window.scrollTo(0,0);
@@ -387,6 +388,36 @@
   }
   async function saveOperatorBooking(){const date=document.getElementById('opDateEdit').value,slot=Number(document.getElementById('opSlotEdit').value),instr=document.getElementById('opInstrumentEdit').value;if(!remoteUser){showToast('Remote session is not ready. Please reload and try again.');return;}if(!date||!document.getElementById('opUser').value.trim()||!document.getElementById('opPi').value.trim()||!document.getElementById('opEmail').value.trim()){showToast('Complete the booking details first.');return;}const key=keyFor(instr,date,slot),existing=state[key];if(existing?.status==='booked'&&key!==editingOperatorBookingKey){showToast('That instrument slot is already booked.');return;}const old=editingOperatorBookingKey?state[editingOperatorBookingKey]:null;const booking={id:old?.remoteId,user_id:remoteUser.id,instrument_id:instr,session_date:date,slot,user_name:document.getElementById('opUser').value.trim(),pi_name:document.getElementById('opPi').value.trim(),email:document.getElementById('opEmail').value.trim(),phone:old?.phone||'',institution:old?.institution||'',specimen:old?.specimen||'Operator booking'};try{const remote=await adminBookingRequest('upsert',booking);state[key]={status:'booked',id:remote.booking_code||old?.id||'Admin booking',remoteId:remote.id,user:booking.user_name,pi:booking.pi_name,email:booking.email,phone:booking.phone,institution:booking.institution,specimen:booking.specimen,instr,date,slot,form:'Operator entry',createdAt:remote.created_at||new Date().toISOString()};if(editingOperatorBookingKey&&editingOperatorBookingKey!==key)delete state[editingOperatorBookingKey];save();document.getElementById('operatorBookingModal').classList.remove('show');renderOperator();showToast('Admin booking saved remotely.');}catch(error){console.error(error);showToast(cleanDbError(error.message)||'Remote booking could not be saved.');}}
   async function deleteOperatorBooking(key){const r=state[key];if(!r||!confirm(`Delete booking ${r.id}?`))return;try{if(r.remoteId)await adminBookingRequest('delete',{id:r.remoteId});delete state[key];save();renderOperator();showToast('Booking deleted.');}catch(error){console.error(error);showToast('Remote booking could not be deleted.');}}
+
+  // Operator: Super Users (may book the reserved 9:30 AM / 12:30 PM slots, 24 h ahead)
+  let superUsers=[];
+  async function loadSuperUsers(){
+    const wrap=$('suList');if(!wrap)return;
+    const {data,error}=await operatorClient.from('super_users').select('id,name,pi_initials,active').order('name');
+    if(error){console.error('Super Users failed',error);wrap.innerHTML=`<div class="empty-state">${esc(/super_users/i.test(error.message||'')?'The Super Users table is not set up yet. Run supabase/super_users.sql in the Supabase SQL Editor.':(error.message||'Could not load Super Users.'))}</div>`;return;}
+    superUsers=data||[];
+    wrap.innerHTML=superUsers.length?superUsers.map(u=>`<div class="su-row${u.active?'':' is-off'}" data-id="${esc(u.id)}"><input type="text" class="su-n" maxlength="80" value="${esc(u.name)}" aria-label="Name"><input type="text" class="su-p" maxlength="12" value="${esc(u.pi_initials)}" aria-label="PI initials"><div class="su-actions"><button type="button" class="btn btn-secondary su-save">Save</button><button type="button" class="btn btn-secondary su-toggle">${u.active?'Pause':'Enable'}</button><button type="button" class="btn btn-secondary su-del">Remove</button></div></div>`).join(''):'<div class="empty-state">No Super Users yet. Add one above.</div>';
+    wrap.querySelectorAll('.su-row').forEach(row=>{
+      const id=row.dataset.id,u=superUsers.find(x=>x.id===id);
+      row.querySelector('.su-save').onclick=()=>saveSuperUser(id,{name:row.querySelector('.su-n').value.trim(),pi_initials:row.querySelector('.su-p').value.trim()},'Saved.');
+      row.querySelector('.su-toggle').onclick=()=>saveSuperUser(id,{active:!u.active},u.active?'Paused — they can no longer book reserved slots.':'Enabled.');
+      row.querySelector('.su-del').onclick=async()=>{if(!confirm(`Remove ${u.name} (${u.pi_initials}) from the Super Users?`))return;const {error:e}=await operatorClient.from('super_users').delete().eq('id',id);if(e){showToast(e.message||'Could not remove.');return;}await loadSuperUsers();showToast('Removed.');};
+    });
+  }
+  async function saveSuperUser(id,patch,msg){
+    if('name' in patch&&(patch.name.length<2||!patch.pi_initials)){showToast('Enter both the name and the PI initials.');return;}
+    const {error}=await operatorClient.from('super_users').update(patch).eq('id',id);
+    if(error){showToast(/duplicate|unique/i.test(error.message||'')?'That name and PI are already listed.':(error.message||'Could not save.'));return;}
+    await loadSuperUsers();showToast(msg);
+  }
+  if($('suAdd'))$('suAdd').onclick=async()=>{
+    const name=$('suName').value.trim(),pi=$('suPi').value.trim();
+    if(name.length<2||!pi){showToast('Enter both the name and the PI initials.');return;}
+    const {error}=await operatorClient.from('super_users').insert({name,pi_initials:pi});
+    if(error){showToast(/duplicate|unique/i.test(error.message||'')?'That name and PI are already listed.':(error.message||'Could not add.'));return;}
+    $('suName').value='';$('suPi').value='';await loadSuperUsers();showToast(`${name} added as a Super User.`);
+  };
+
   // Operator: PI directory
   let piAdminList=[],editingPiId=null;
   async function loadPiAdmin(){

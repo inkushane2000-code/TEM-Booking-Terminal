@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=55">
+<link rel="stylesheet" href="styles.css?v=58">
 </head>
 <body class="op-page">
 
@@ -52,6 +52,7 @@
       <button type="button" class="nav-item" role="tab" id="tabbtn-slots" data-tab="slots" aria-controls="tab-slots" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="nav-label">Slot Controls</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-holidays" data-tab="holidays" aria-controls="tab-holidays" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13.2l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg><span class="nav-label">Holidays</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-pis" data-tab="pis" aria-controls="tab-pis" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10.5" r="2.2"/><path d="M5.8 16.5c.5-1.7 1.8-2.6 3.2-2.6s2.7.9 3.2 2.6M15 9.5h3.5M15 13h3.5"/></svg><span class="nav-label">PI Directory</span></button>
+      <button type="button" class="nav-item" role="tab" id="tabbtn-superusers" data-tab="superusers" aria-controls="tab-superusers" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.3 6.8 19.1l1-5.8L3.5 9.2l5.9-.9L12 3z"/></svg><span class="nav-label">Super Users</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-notices" data-tab="notices" aria-controls="tab-notices" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15z"/><path d="M10 21a2 2 0 004 0"/></svg><span class="nav-label">Notifications</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-polls" data-tab="polls" aria-controls="tab-polls" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nav-label">Polls</span><span class="nav-count" id="navCountPolls" hidden></span></button>
     </nav>
@@ -124,6 +125,19 @@
       <div class="op-head"><div><div class="op-eyebrow">Directory</div><h2>PI Directory</h2><p>Each PI can hold at most <b>3 slots per day</b> and <b>5 per week</b> across all students and instruments (operator-added bookings are exempt). Names students type are matched to this list; unmatched names are added and marked <b>New</b>. Add spellings or merge duplicates so every variant counts towards the same PI.</p></div><div class="op-head-actions"><button class="btn btn-primary" id="btnAddPi" type="button">Add PI</button></div></div>
       <div class="panel op-card"><div id="piDirectoryList" class="pi-directory-list"><div class="empty-state">Loading PIs…</div></div></div>
     </section>
+    <section class="op-section" id="tab-superusers" role="tabpanel" aria-labelledby="tabbtn-superusers" hidden>
+      <div class="op-head"><div><div class="op-eyebrow">Access</div><h2>Super Users</h2><p>Only the people listed here can book the reserved <b>9:30–10:30 AM</b> and <b>12:30–1:30 PM</b> slots. They book from <b>24 hours before</b> the session, outside the weekly Friday–Sunday cycle, and these slots do not count toward a PI’s limits. A booking is accepted when the typed <b>name</b> contains the listed name and the <b>PI</b> is the listed initials (or that PI’s name).</p></div></div>
+      <div class="panel op-card">
+        <h3 class="op-card-title">Add a Super User</h3>
+        <div class="su-form">
+          <div class="field"><label for="suName">Name <span class="required">*</span></label><input type="text" id="suName" maxlength="80" placeholder="e.g. Sahil" autocomplete="off"></div>
+          <div class="field"><label for="suPi">PI initials <span class="required">*</span></label><input type="text" id="suPi" maxlength="12" placeholder="e.g. TH" autocomplete="off"></div>
+          <button type="button" class="btn btn-primary" id="suAdd">Add</button>
+        </div>
+        <div class="su-head"><span>Name</span><span>PI initials</span><span></span></div>
+        <div id="suList"><div class="empty-state">Loading…</div></div>
+      </div>
+    </section>
     <section class="op-section" id="tab-notices" role="tabpanel" aria-labelledby="tabbtn-notices" hidden>
       <div class="op-head"><div><div class="op-eyebrow">Announcements</div><h2>Notifications</h2><p>Messages published here scroll across the top of the booking site for everyone to see: workshops, maintenance shutdowns, schedule changes or any other announcement. Hide or delete a message when it is no longer needed.</p></div></div>
       <div class="panel op-card">
@@ -183,6 +197,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=14"></script>
+<script src="operator.js?v=15"></script>
 </body>
 </html>

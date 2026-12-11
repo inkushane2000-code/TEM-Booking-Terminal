@@ -1267,3 +1267,27 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .lunch-tag{display:table;margin:6px 0 0 !important}
 .time-stack{display:inline-flex;flex-direction:column;align-items:center}
 .time-stack .lunch-tag{display:block;margin:6px 0 0 !important}
+
+/* v56: Super Users + week switch */
+.schedule-head{flex-wrap:wrap;gap:8px 14px}
+.week-switch{display:inline-flex;border:1px solid var(--line,#d9dfee);border-radius:10px;overflow:hidden;background:#fff}
+.week-switch[hidden]{display:none}
+.week-switch button{appearance:none;border:0;background:#fff;color:#1f2a5c;font:600 12.5px/1 inherit;font-family:inherit;padding:8px 12px;cursor:pointer}
+.week-switch button+button{border-left:1px solid var(--line,#d9dfee)}
+.week-switch button.is-on{background:#1f2a5c;color:#fff}
+.week-switch button:focus-visible{outline:2px solid #2f45ff;outline-offset:-2px}
+.super-badge{display:inline-block;background:#efe9ff;color:#4c2fa3;border:1px solid #cfc3f5;border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:700;margin-right:4px}
+.su-form{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-bottom:16px}
+.su-row{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line,#e3e7f2)}
+.su-row.is-off{opacity:.6}
+.su-row input{width:100%}
+.su-actions{display:flex;gap:8px;flex-wrap:wrap}
+.su-head{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;font-size:12px;font-weight:700;color:#5a6380;text-transform:uppercase;letter-spacing:.04em;padding-bottom:6px}
+@media(max-width:700px){.su-form,.su-row,.su-head{grid-template-columns:1fr}.su-head{display:none}}
+.su-row input{height:40px;padding:0 12px;border:1px solid var(--line,#d9dfee);border-radius:10px;font:inherit;background:#fff;color:inherit;box-sizing:border-box}
+.su-actions{flex-wrap:nowrap}
+.su-actions .btn,.su-form .btn{width:auto !important;min-width:0;padding:9px 14px;white-space:nowrap}
+@media(max-width:700px){.su-actions{flex-wrap:wrap}}
+.su-form,.su-row,.su-head{grid-template-columns:1fr 1fr 232px}
+.su-form .btn{justify-self:start}
+@media(max-width:700px){.su-form,.su-row,.su-head{grid-template-columns:1fr}}

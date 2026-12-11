@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=55">
+<link rel="stylesheet" href="styles.css?v=58">
 </head>
 <body>
 
@@ -100,8 +100,9 @@
       <div class="main-col">
       <div class="panel schedule-panel">
         <div class="schedule-head">
-          <h2>Upcoming Week Availability</h2>
+          <h2 id="scheduleTitle">Upcoming Week Availability</h2>
           <div class="week-range" id="weekRange">Loading…</div>
+          <div class="week-switch" id="weekSwitch" role="group" aria-label="Choose week" hidden><button type="button" data-week="current">This week</button><button type="button" data-week="upcoming" class="is-on">Next week</button></div>
         </div>
 
         <div class="day-tabs" id="dayTabs"></div>
@@ -260,7 +261,7 @@
           <a class="guideline-link" href="sop_ultramicrotome_fullpage.pdf" target="_blank" rel="noopener">Download Ultramicrotome SOP (PDF)</a>
         </div>
 
-        <div class="guideline-card"><div class="guideline-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg></div><h3>Booking Policy</h3><p>Booking opens Friday at 12:00 PM and closes Sunday at 11:00 AM for the upcoming Monday–Friday. Slots are first-come, first-served. 9:30–10:30 AM and 12:30–1:30 PM (lunch) are reserved for Super Users, 4:00–5:00 PM on Wednesday and Friday is the administrative break, and 4:00–5:00 PM on Monday and Tuesday is reserved for external (non-IISc) users. One operator manages the facility, so one instrument booking makes the corresponding time slot unavailable on every other instrument.</p></div>
+        <div class="guideline-card"><div class="guideline-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg></div><h3>Booking Policy</h3><p>Booking opens Friday at 12:00 PM and closes Sunday at 11:00 AM for the upcoming Monday–Friday. Slots are first-come, first-served. 9:30–10:30 AM and 12:30–1:30 PM (lunch) are reserved for Super Users, who can book them from 24 hours before each session (outside the weekly cycle), 4:00–5:00 PM on Wednesday and Friday is the administrative break, and 4:00–5:00 PM on Monday and Tuesday is reserved for external (non-IISc) users. One operator manages the facility, so one instrument booking makes the corresponding time slot unavailable on every other instrument.</p></div>
         <div class="guideline-card"><div class="guideline-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M3 12h18"/></svg></div><h3>Cancellation &amp; No-show</h3><p>Cancel as early as possible so another user can use the slot. Repeated late cancellation or no-show may be reviewed by the facility. The facility operator may release or reassign slots when operational circumstances require it.</p></div>
         <div class="guideline-card"><div class="guideline-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div><h3>Booking Requirements</h3><p>Provide student/user name, PI name, phone, email, specimen type, instrument, date, slot, and the signed Internal or External User Form. There is no training requirement because instrument operation is performed by the facility operator.</p></div>      </div>
     </div>
@@ -367,4 +368,4 @@
 <div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 13l4 4L19 7"/></svg><span id="toastMsg">Slot booked</span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
-<script src="script.js?v=38"></script>
+<script src="script.js?v=40"></script>
