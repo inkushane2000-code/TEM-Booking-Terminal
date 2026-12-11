@@ -1240,3 +1240,9 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .dash-panel #dashPolls{padding:6px 22px 18px}
 .dash-panel[hidden]{display:none}
 .dash-card-day{display:block;font-weight:800;color:#0a1a50;margin-bottom:2px}
+
+/* ---- v50: remove coloured accent lines on cards and nav ---- */
+.dash-stat,.support-card{border-top:1px solid var(--line) !important}
+.booking-card,.dash-card{border-left:1px solid var(--line) !important}
+.nav-item.active,.sidebar .nav-item.active{box-shadow:0 8px 18px rgba(0,0,0,.12) !important}
+.nav-item[data-view="operator"],a.nav-item,.sidebar a.nav-item{border-top:1px solid transparent !important;border-radius:11px !important;margin-top:0 !important}
