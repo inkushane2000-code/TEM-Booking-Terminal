@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=61">
+<link rel="stylesheet" href="styles.css?v=62">
 </head>
 <body>
 
@@ -161,6 +161,10 @@
           <input type="text" id="fPiName" placeholder="e.g. Prof. Somnath Dutta" autocomplete="off" list="piOptions" aria-describedby="piMatch">
           <datalist id="piOptions"></datalist>
           <div class="pi-match" id="piMatch" aria-live="polite"></div>
+        </div>
+        <div class="field">
+          <label for="fSuperPin">Super User PIN <span class="optional">(only for listed Super Users)</span></label>
+          <input type="password" id="fSuperPin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Leave blank if you are not a Super User">
         </div>
         <div class="field">
           <label for="fPhone">Phone Number <span class="required">*</span></label>
@@ -369,4 +373,4 @@
 <div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 13l4 4L19 7"/></svg><span id="toastMsg">Slot booked</span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
-<script src="script.js?v=41"></script>
+<script src="script.js?v=43"></script>

@@ -91,13 +91,13 @@
   function fmtOpens(d){return d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',hour:'numeric',minute:'2-digit'}).replace(/\b(am|pm)\b/,m=>m.toUpperCase());}
   function scheduleSuperCheck(){clearTimeout(superTimer);superTimer=setTimeout(checkSuperUser,350);}
   async function checkSuperUser(){
-    const name=document.getElementById('fUserName')?.value.trim()||'',pi=document.getElementById('fPiName')?.value.trim()||'',key=name.toLowerCase()+'|'+pi.toLowerCase(),seq=++superSeq;
-    if(!name||!pi||!remoteReady){const was=superState.ok;superState={ok:false,key:''};if(was){renderSchedule();renderStatus();}return;}
+    const name=document.getElementById('fUserName')?.value.trim()||'',pi=document.getElementById('fPiName')?.value.trim()||'',pin=document.getElementById('fSuperPin')?.value.trim()||'',key=name.toLowerCase()+'|'+pi.toLowerCase()+'|'+pin,seq=++superSeq;
+    if(!name||!pi||!pin||!remoteReady){const was=superState.ok;superState={ok:false,key:''};if(was){renderSchedule();renderStatus();}return;}
     if(key===superState.key)return;
     let ok=false;
-    try{const {data,error}=await supabaseClient.rpc('is_super_user',{p_name:name,p_pi:pi});if(!error)ok=data===true;else if(!/is_super_user/.test(error.message||''))console.error('Super User check failed',error);}catch(e){console.error('Super User check failed',e);}
+    try{const {data,error}=await supabaseClient.rpc('is_super_user',{p_name:name,p_pi:pi,p_pin:pin});if(!error)ok=data===true;else if(!/is_super_user/.test(error.message||''))console.error('Super User check failed',error);}catch(e){console.error('Super User check failed',e);}
     if(seq!==superSeq)return;
-    superState={ok,key};renderAll();
+    superState={ok,key};if(ok)refreshRemoteBookings().catch(e=>console.error('Refresh failed',e));else renderAll();
   }
   // Sessions a Super User can book right now (reserved slots within 24 h of starting). Only shown to listed Super Users.
   function superSessions(){
@@ -175,11 +175,14 @@
   // and (for an unlocked operator) the admin list fill in full rows by id.
   async function refreshRemoteBookings(){
     if(!supabaseClient||!remoteReady)return;
-    const [slots,own,maintenance,holidayRows]=await Promise.all([
+    const superArgs={p_name:document.getElementById('fUserName')?.value.trim()||'',p_pi:document.getElementById('fPiName')?.value.trim()||'',p_pin:document.getElementById('fSuperPin')?.value.trim()||''};
+    const [slots,own,maintenance,holidayRows,superRows]=await Promise.all([
       supabaseClient.rpc('booked_slots'),
       supabaseClient.from('bookings').select('*').eq('status','confirmed'),
       supabaseClient.from('maintenance_slots').select('instrument_id,session_date,slot'),
-      supabaseClient.from('holidays').select('holiday_date,name').gte('holiday_date',iso(addDays(new Date(),-14)))
+      supabaseClient.from('holidays').select('holiday_date,name').gte('holiday_date',iso(addDays(new Date(),-14))),
+      // Today's and the next days' reserved slots are only revealed to a listed Super User (checked on the server).
+      superState.ok?supabaseClient.rpc('super_slots',superArgs):Promise.resolve({data:[]})
     ]);
     // Holidays are optional until the table exists, so an older database keeps working.
     if(!holidayRows.error)holidays=Object.fromEntries((holidayRows.data||[]).map(h=>[h.holiday_date,h.name]));
@@ -188,7 +191,7 @@
     if(own.error)throw own.error;
     if(maintenance.error)throw maintenance.error;
     const byId=new Map();
-    [...(slots.data||[]),...(own.data||[])].forEach(r=>byId.set(r.id,{...byId.get(r.id),...r}));
+    [...(slots.data||[]),...(superRows.data||[]),...(own.data||[])].forEach(r=>byId.set(r.id,{...byId.get(r.id),...r}));
     applyRemoteRows([...byId.values()]);
     applyRemoteMaintenance(maintenance.data||[]);
     refreshPiUsage();
@@ -350,7 +353,7 @@
     const rows=f.slots.map(slot=>({
       id:crypto.randomUUID(),user_id:remoteUser.id,user_name:f.user,pi_name:f.pi,phone:f.phone,email:f.email,
       institution:f.institution,department:f.department||null,specimen:f.specimen,instrument_id:f.instr,session_date:f.date,
-      slot,form_path:formPath
+      slot,form_path:formPath,...(f.superPin&&RESERVED_SLOTS.includes(slot)?{super_pin:f.superPin}:{})
     }));
     const {data,error}=await supabaseClient.from('bookings').insert(rows).select('booking_code,created_at,id,slot');
     if(error){
@@ -365,7 +368,7 @@
     user:document.getElementById('fUserName').value.trim(),pi:document.getElementById('fPiName').value.trim(),
     phone:document.getElementById('fPhone').value.trim(),email:document.getElementById('fEmail').value.trim(),
     institution:document.getElementById('fInstitution').value.trim(),specimen:document.getElementById('fSpecimen').value.trim(),
-    department:document.getElementById('fDepartment').value.trim(),
+    department:document.getElementById('fDepartment').value.trim(),superPin:document.getElementById('fSuperPin')?.value.trim()||'',
     userType:userTypeFor(document.getElementById('fInstitution').value,document.getElementById('fEmail').value.trim()),
     instr:document.getElementById('fInstrument').value,date:selectedDate(),slots:[...document.getElementById('fSlot').selectedOptions].map(option=>Number(option.value))
   };}
@@ -566,7 +569,7 @@
   document.getElementById('fInstrument').addEventListener('change',()=>{renderStatus();renderSchedule();});
   document.getElementById('fSlot').addEventListener('change',()=>{renderStatus();renderSchedule();});
   document.getElementById('fPiName').addEventListener('input',schedulePiLookup);
-  ['fUserName','fPiName'].forEach(id=>document.getElementById(id).addEventListener('input',scheduleSuperCheck));
+  ['fUserName','fPiName','fSuperPin'].forEach(id=>document.getElementById(id)?.addEventListener('input',scheduleSuperCheck));
   document.getElementById('fDate').addEventListener('change',()=>{const idx=Math.round((new Date(selectedDate()+'T00:00:00')-weekStart)/86400000);if(idx>=0&&idx<WEEK_LEN)selectedDayIdx=idx;[...document.getElementById('fSlot').options].forEach(o=>o.selected=false);renderAll();});
 
   document.getElementById('btnBook').onclick=async()=>{

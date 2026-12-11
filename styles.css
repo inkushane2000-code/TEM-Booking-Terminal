@@ -1322,3 +1322,6 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .super-pick.is-on{background:#4c2fa3;color:#fff;border-color:#4c2fa3}
 .super-pick:disabled{opacity:.55;cursor:not-allowed}
 .super-pick:focus-visible{outline:2px solid #2f45ff;outline-offset:2px}
+.optional{font-weight:400;color:#5a6380;font-size:12.5px}
+.su-pin-form{grid-template-columns:1fr 1fr 232px}
+@media(max-width:700px){.su-pin-form{grid-template-columns:1fr}.su-pin-form>div:empty{display:none}}
