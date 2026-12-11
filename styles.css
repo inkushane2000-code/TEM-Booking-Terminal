@@ -1246,3 +1246,13 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .booking-card,.dash-card{border-left:1px solid var(--line) !important}
 .nav-item.active,.sidebar .nav-item.active{box-shadow:0 8px 18px rgba(0,0,0,.12) !important}
 .nav-item[data-view="operator"],a.nav-item,.sidebar a.nav-item{border-top:1px solid transparent !important;border-radius:11px !important;margin-top:0 !important}
+
+/* ---- v51: dashboard refinements ---- */
+.dfree{margin-top:3px;font-size:10.5px;font-weight:700;color:#0f7a43;letter-spacing:.02em}
+.dfree.is-full{color:#b42318}
+.day-tab.active .dfree{color:#d8ffe9}
+.day-tab.active .dfree.is-full{color:#ffd6d2}
+.slot-restricted{background:#fdf1f0 !important;border-color:#f3d4d1 !important;color:#b4504a !important;opacity:.92}
+.slot-restricted .stime,.slot-restricted small{opacity:.85}
+.hero{box-shadow:0 1px 2px rgba(11,42,107,.05),0 12px 32px rgba(11,42,107,.08)}
+.grid-main{gap:20px}
