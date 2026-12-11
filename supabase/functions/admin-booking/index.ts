@@ -121,6 +121,72 @@ Deno.serve(async (request) => {
     if (removed.error) return json({ error: removed.error.message }, 400);
     return json({ ok: true });
   }
+  if (action === "poll-list") {
+    const [polls, options, votes] = await Promise.all([
+      admin.from("polls").select("*").order("created_at", { ascending: false }).limit(100),
+      admin.from("poll_options").select("id,poll_id,label,position").order("position"),
+      admin.from("poll_votes").select("poll_id,option_id,voter_name,voter_email,created_at").order("created_at"),
+    ]);
+    const error = polls.error || options.error || votes.error;
+    if (error) return json({ error: error.message }, 400);
+    return json({
+      polls: (polls.data || []).map((p) => ({
+        ...p,
+        options: (options.data || []).filter((o) => o.poll_id === p.id),
+        votes: (votes.data || []).filter((v) => v.poll_id === p.id),
+      })),
+    });
+  }
+  if (action === "poll-save") {
+    const question = typeof booking?.question === "string" ? booking.question.trim().replace(/\s+/g, " ") : "";
+    if (question.length < 3 || question.length > 200) return json({ error: "The question must be 3 to 200 characters" }, 400);
+    const description = typeof booking?.description === "string" && booking.description.trim() ? booking.description.trim() : null;
+    if (description && description.length > 500) return json({ error: "The description is limited to 500 characters" }, 400);
+    const seen = new Set<string>();
+    const labels: string[] = [];
+    for (const raw of Array.isArray(booking?.options) ? booking.options : []) {
+      const label = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+      if (!label || seen.has(label.toLowerCase())) continue;
+      if (label.length > 120) return json({ error: "Each option is limited to 120 characters" }, 400);
+      seen.add(label.toLowerCase());
+      labels.push(label);
+    }
+    if (labels.length < 2 || labels.length > 8) return json({ error: "Give between 2 and 8 different options" }, 400);
+    let closesAt: string | null = null;
+    if (booking?.closes_on) {
+      if (!parseISODate(booking.closes_on)) return json({ error: "Enter a valid closing date" }, 400);
+      closesAt = `${booking.closes_on}T23:59:59+05:30`;
+    }
+    const { data: poll, error: pollError } = await admin.from("polls")
+      .insert({ question, description, users_only: booking?.users_only === true, closes_at: closesAt, created_by: actorId })
+      .select("id").single();
+    if (pollError) return json({ error: pollError.message }, 400);
+    const { error: optionError } = await admin.from("poll_options")
+      .insert(labels.map((label, position) => ({ poll_id: poll.id, label, position })));
+    if (optionError) {
+      await admin.from("polls").delete().eq("id", poll.id);   // do not leave a poll without options
+      return json({ error: optionError.message }, 400);
+    }
+    return json({ ok: true, id: poll.id });
+  }
+  if (action === "poll-status") {
+    if (typeof booking?.id !== "string" || !["open", "closed"].includes(booking?.status)) return json({ error: "A poll and status are required" }, 400);
+    const patch: Record<string, unknown> = { status: booking.status };
+    if (booking.status === "open") {
+      // Reopening a poll whose closing date has passed would end it again at once; clear the date.
+      const { data: current } = await admin.from("polls").select("closes_at").eq("id", booking.id).maybeSingle();
+      if (current?.closes_at && new Date(current.closes_at) <= new Date()) patch.closes_at = null;
+    }
+    const { error } = await admin.from("polls").update(patch).eq("id", booking.id);
+    if (error) return json({ error: error.message }, 400);
+    return json({ ok: true });
+  }
+  if (action === "poll-delete") {
+    if (typeof booking?.id !== "string") return json({ error: "Poll ID is required" }, 400);
+    const { error } = await admin.from("polls").delete().eq("id", booking.id);
+    if (error) return json({ error: error.message }, 400);
+    return json({ ok: true });
+  }
   if (action === "announcement-list") {
     const { data, error } = await admin.from("announcements").select("*").order("created_at", { ascending: false }).limit(200);
     if (error) return json({ error: error.message }, 400);

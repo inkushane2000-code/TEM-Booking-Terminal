@@ -979,3 +979,52 @@ button.nav-item{width:100%;text-align:left;font-family:inherit;background:transp
 .notice-admin-actions{display:flex;gap:8px;flex:none;}
 .notice-admin-actions .btn{width:auto;margin:0;padding:6px 14px;font-size:12.5px;}
 @media (max-width:760px){.notice-admin-row{flex-direction:column;align-items:flex-start;}}
+
+/* ===== Polls ===== */
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);border:0;}
+.poll-bar-row{margin-bottom:11px;}
+.poll-bar-label{display:flex;justify-content:space-between;gap:12px;margin-bottom:5px;font-size:13px;color:#26304d;}
+.poll-bar-label span:last-child{flex:none;font-weight:600;color:#566074;}
+.poll-bar{height:10px;border-radius:999px;background:#e8ecf7;overflow:hidden;}
+.poll-bar-fill{height:100%;min-width:2px;border-radius:999px;background:#9db0ff;transition:width .5s ease;}
+.poll-bar-fill.is-top{background:linear-gradient(90deg,#2f5cf6,#5b7dff);}
+.poll-panel{display:grid;gap:16px;margin-bottom:18px;}
+.poll-panel[hidden]{display:none;}
+.poll-card{padding:22px 24px;border-radius:20px;background:#fff;border:1px solid rgba(113,130,255,.25);box-shadow:0 12px 30px rgba(53,74,163,.08);}
+.poll-head h3{margin:8px 0 4px;font-size:18px;color:var(--ink);}
+.poll-head p{margin:0 0 4px;font-size:13.5px;line-height:1.55;color:var(--muted);}
+.poll-badge{display:inline-block;padding:3px 10px;border-radius:999px;background:linear-gradient(135deg,#14246a,#2f5cf6);color:#fff;font:700 10.5px/1.5 'Inter',sans-serif;letter-spacing:.08em;text-transform:uppercase;}
+.poll-form fieldset{margin:14px 0 0;padding:0;border:0;display:grid;gap:8px;}
+.poll-opt{display:flex;align-items:center;gap:11px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;cursor:pointer;font-size:14px;color:#26304d;transition:border-color .15s,background .15s;}
+.poll-opt:hover{border-color:#9fb2f5;background:#fafbff;}
+.poll-opt input{accent-color:var(--blue-600);width:17px;height:17px;flex:none;}
+.poll-opt:has(input:checked){border-color:var(--blue-600);background:#eef2ff;}
+.poll-opt:has(input:focus-visible){outline:2px solid var(--blue-600);outline-offset:2px;}
+.poll-who{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;}
+.poll-who input{flex:1 1 180px;min-width:0;padding:10px 12px;border:1px solid #e1e6f0;border-radius:10px;font:inherit;font-size:13.5px;background:#fff;color:var(--ink);}
+.poll-who input:focus-visible{outline:none;border-color:#7d98f6;box-shadow:0 0 0 3px rgba(47,92,246,.35);}
+.poll-who .btn{flex:none;width:auto;margin:0;padding:10px 26px;}
+.poll-note{margin:12px 0 0;font-size:12px;color:var(--muted);line-height:1.5;}
+.poll-msg{min-height:16px;margin-top:6px;font-size:12.5px;color:#b42318;}
+.poll-results{margin-top:16px;}
+.poll-mine{margin-left:6px;padding:1px 8px;border-radius:999px;background:#e1f5ea;color:#12704a;font:700 10px/1.6 'Inter',sans-serif;letter-spacing:.04em;text-transform:uppercase;}
+/* Admin: Polls tab */
+.op-hint{font-weight:400;color:var(--muted);}
+.poll-option-inputs{display:grid;gap:8px;margin-bottom:10px;}
+.poll-option-inputs input{width:100%;padding:10px 12px;border:1px solid #e1e6f0;border-radius:10px;font:inherit;font-size:13.5px;background:#fff;color:var(--ink);}
+.poll-option-inputs input:focus-visible{outline:none;border-color:#7d98f6;box-shadow:0 0 0 3px rgba(47,92,246,.35);}
+.op-check-field{display:flex;align-items:flex-end;}
+.op-check{display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:500;color:#26304d;cursor:pointer;margin:0 0 8px;}
+.op-check input{width:17px;height:17px;accent-color:var(--blue-600);flex:none;}
+.poll-admin-list{display:grid;gap:18px;}
+.poll-admin-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:16px;}
+.poll-admin-head h3{margin:8px 0 4px;font-size:17px;}
+.poll-admin-desc{margin:0 0 4px;font-size:13px;color:var(--muted);line-height:1.5;}
+.poll-admin-meta{font-size:12px;color:var(--muted);}
+.poll-admin-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;flex:none;}
+.poll-admin-actions .btn{width:auto;margin:0;padding:6px 14px;font-size:12.5px;}
+.poll-status{display:inline-block;padding:2px 10px;border-radius:999px;font:700 10.5px/1.6 'Inter',sans-serif;letter-spacing:.06em;text-transform:uppercase;}
+.poll-status.is-open{background:#e1f5ea;color:#12704a;}
+.poll-status.is-closed{background:#eef0f4;color:#566074;}
+.poll-lead{margin-top:6px;font-size:13.5px;color:#26304d;}
+@media (max-width:760px){.poll-admin-head{flex-direction:column;}.poll-admin-actions{justify-content:flex-start;}.poll-card{padding:18px;}}
