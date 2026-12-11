@@ -1051,4 +1051,9 @@ button.nav-item{width:100%;text-align:left;font-family:inherit;background:transp
 .op-login-art{inset:0;right:auto;bottom:auto;width:100%;height:100%;object-fit:cover;object-position:70% 55%;opacity:.62;filter:saturate(.9) contrast(1.05);}
 .op-login-aside::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,rgba(7,16,52,.94) 0%,rgba(10,26,80,.72) 45%,rgba(10,26,80,.25) 100%),linear-gradient(0deg,rgba(7,16,52,.85) 0%,rgba(7,16,52,0) 35%);}
 .op-login-copy,.op-login-aside .brand,.op-login-foot{z-index:2;}
-@media (max-width:980px){.op-login-art{display:none}}
+@media (max-width:860px){.op-login-art{display:none}}
+
+/* ---- v26: preview fixes ---- */
+.inst-strip img{background:#0b2a6b;padding:4px;width:38px;height:38px;box-sizing:border-box}
+a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
+.op-login-art{object-position:62% 40%;opacity:.7}
