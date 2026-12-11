@@ -82,7 +82,7 @@
   // A slot the person filling the form may book (external-only slots open up for external users).
   // ---- Super Users: listed people may book the reserved slots from 24 h before the session ----
   const SUPER_ADVANCE_HOURS=24;
-  let superState={ok:false,key:'',tried:false},superTimer=null,superSeq=0;
+  let superState={ok:false,key:'',tried:false,lockMin:0},superTimer=null,superSeq=0;
   function slotStartAt(dateISO,slot){const [h,m]=SLOT_STARTS[slot]||[0,0],[y,mo,da]=dateISO.split('-').map(Number);return new Date(Date.UTC(y,mo-1,da,h,m)-IST_OFFSET);}
   function superOpensAt(dateISO,slot){return new Date(slotStartAt(dateISO,slot).getTime()-SUPER_ADVANCE_HOURS*36e5);}
   function inTargetWeek(dateISO){const a=iso(targetWeek()),b=iso(addDays(targetWeek(),WEEK_LEN-1));return dateISO>=a&&dateISO<=b;}
@@ -92,12 +92,14 @@
   function scheduleSuperCheck(){clearTimeout(superTimer);superTimer=setTimeout(checkSuperUser,350);}
   async function checkSuperUser(){
     const name=document.getElementById('fUserName')?.value.trim()||'',pi=document.getElementById('fPiName')?.value.trim()||'',pin=document.getElementById('fSuperPin')?.value.trim()||'',key=name.toLowerCase()+'|'+pi.toLowerCase()+'|'+pin,seq=++superSeq;
-    if(!name||!pi||!pin||!remoteReady){const was=superState.ok||superState.tried;superState={ok:false,key:'',tried:false};if(was){renderPinMsg();renderSchedule();renderStatus();renderSuperPanel();}else renderPinMsg();return;}
+    if(!name||!pi||pin.length<4||!remoteReady){const was=superState.ok||superState.tried;superState={ok:false,key:'',tried:false,lockMin:0};if(was){renderPinMsg();renderSchedule();renderStatus();renderSuperPanel();}else renderPinMsg();return;}
     if(key===superState.key)return;
     let ok=false;
     try{const {data,error}=await supabaseClient.rpc('is_super_user',{p_name:name,p_pi:pi,p_pin:pin});if(!error)ok=data===true;else if(!/is_super_user/.test(error.message||''))console.error('Super User check failed',error);}catch(e){console.error('Super User check failed',e);}
     if(seq!==superSeq)return;
-    superState={ok,key,tried:true};renderPinMsg();if(ok)refreshRemoteBookings().catch(e=>console.error('Refresh failed',e));else renderAll();
+    let lockMin=0;
+    if(!ok){try{const r=await supabaseClient.rpc('super_pin_locked',{p_name:name,p_pi:pi});if(!r.error)lockMin=Number(r.data)||0;}catch(e){}if(seq!==superSeq)return;}
+    superState={ok,key,tried:true,lockMin};renderPinMsg();if(ok)refreshRemoteBookings().catch(e=>console.error('Refresh failed',e));else renderAll();
   }
   // Sessions a Super User can book right now (reserved slots within 24 h of starting). Only shown to listed Super Users.
   function superSessions(){
@@ -116,7 +118,7 @@
   function renderPinMsg(){
     const el=document.getElementById('superPinMsg');if(!el)return;
     if(superState.ok){el.className='super-pin-msg is-ok';el.textContent='✓ Super User verified';}
-    else if(superState.tried){el.className='super-pin-msg is-bad';el.textContent='Not recognised. Check your name, PI and PIN.';}
+    else if(superState.tried){el.className='super-pin-msg is-bad';el.textContent=superState.lockMin>0?`Too many wrong PIN attempts. Try again in ${superState.lockMin} minute${superState.lockMin===1?'':'s'}.`:'Not recognised. Check your name, PI and PIN.';}
     else{el.className='super-pin-msg';el.textContent='';}
   }
   function nextSuperOpening(){
@@ -365,6 +367,10 @@
   }
   async function createRemoteBookings(f,file){
     if(!remoteReady||!remoteUser)throw new Error('Supabase session is not ready');
+    if(f.slots.some(sl=>RESERVED_SLOTS.includes(sl))){
+      const v=await supabaseClient.rpc('is_super_user',{p_name:f.user,p_pi:f.pi,p_pin:f.superPin||''});
+      if(v.error||v.data!==true)throw new Error('Super User check failed. Check your name, PI and Super User PIN, then try again.');
+    }
     const registrationId=crypto.randomUUID();
     const formPath=remoteUser.id+'/'+registrationId+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
     const upload=await supabaseClient.storage.from('signed-forms').upload(formPath,file,{upsert:false});
