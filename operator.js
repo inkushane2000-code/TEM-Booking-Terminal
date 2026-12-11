@@ -100,18 +100,21 @@
     const today=booked.filter(r=>r.date===td).sort((a,b)=>a.slot-b.slot),next=booked.filter(r=>r.date>td&&r.date<=wk).sort((a,b)=>a.date.localeCompare(b.date)||a.slot-b.slot);
     const users=new Set(booked.map(r=>String(r.email||r.user||'').toLowerCase())).size;
     const blocks=Object.values(state).filter(r=>r.status==='maintenance'&&r.date>=td).length;
-    stats.innerHTML=[['Sessions today',today.length],['Next 7 days',next.length+today.length],['Total bookings',booked.length],['Users',users],['Upcoming blocks',blocks]].map(([l,n])=>`<div class="dash-stat"><b>${n}</b><span>${l}</span></div>`).join('');
-    const row=r=>`<div class="dash-row"><span class="dash-time">${SLOT_LABELS[r.slot].replace(' – ','<br>– ')}</span><div class="dash-who"><b>${esc(r.user||'Unnamed user')}</b><span class="dash-instr">${esc(instrumentName(r.instr))}</span>${r.pi?`<small>PI: ${esc(r.pi)}</small>`:''}</div></div>`;
-    $('dashToday').innerHTML=today.length?today.map(row).join(''):'<p class="dash-empty">No sessions today.</p>';
-    $('dashUpcoming').innerHTML=next.length?next.slice(0,8).map(r=>`<div class="dash-row"><span class="dash-time">${new Date(r.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}<br>${SLOT_LABELS[r.slot].split(' – ')[0]}</span><div class="dash-who"><b>${esc(r.user||'Unnamed user')}</b><span class="dash-instr">${esc(instrumentName(r.instr))}</span>${r.pi?`<small>PI: ${esc(r.pi)}</small>`:''}</div></div>`).join('')+(next.length>8?`<p class="dash-empty">+ ${next.length-8} more in Current Bookings</p>`:''):'<p class="dash-empty">Nothing booked in the next 7 days.</p>';
+    stats.innerHTML=[['Sessions today',today.length],['Next 7 days',next.length],['Total bookings',booked.length],['Users',users],['Upcoming blocks',blocks]].map(([l,n])=>`<div class="dash-stat"><b>${n}</b><span>${l}</span></div>`).join('');
+    const card=(r,showDay)=>`<div class="dash-card"><div class="dash-card-time">${showDay?'<span class="dash-card-day">'+new Date(r.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})+'</span>':''}${SLOT_LABELS[r.slot]}</div><div class="dash-who"><b>${esc(r.user||'Unnamed user')}</b><span class="dash-instr">${esc(instrumentName(r.instr))}</span>${r.pi?`<small>PI: ${esc(r.pi)}</small>`:''}</div></div>`;
+    $('dashToday').innerHTML=today.length?today.map(r=>card(r,false)).join(''):'<p class="dash-empty">No sessions today.</p>';
+    const nextAll=next;
+    $('dashUpcoming').innerHTML=nextAll.length?nextAll.map(r=>card(r,true)).join(''):'<p class="dash-empty">Nothing booked in the next 7 days.</p>';
+    $('dashTodayCount').textContent=today.length;$('dashNextCount').textContent=nextAll.length;
   }
   async function loadDashPolls(){
     const el=$('dashPolls');if(!el)return;
     try{
       const res=await adminBookingRequest('poll-list'),open=(res.polls||[]).filter(p=>p.status==='open');
-      el.innerHTML=open.length?open.map(p=>{const pend=(p.pending_pis||[]).length;return `<div class="dash-row"><div><b>${esc(p.question)}</b><small>${pend?pend+' lab'+(pend===1?'':'s')+' yet to vote':'All labs have voted'}</small></div></div>`;}).join('')+'<button type="button" class="link-btn" data-tab="polls">Manage polls</button>':'<p class="dash-empty">No open polls.</p>';
+      const box=$('dashPollsBox');box.hidden=!open.length;$('dashPollsCount').textContent=open.length;
+      el.innerHTML=open.map(p=>{const pend=(p.pending_pis||[]).length;return `<div class="dash-row"><div><b>${esc(p.question)}</b><small>${pend?pend+' lab'+(pend===1?'':'s')+' yet to vote':'All labs have voted'}</small></div></div>`;}).join('')+'<button type="button" class="link-btn" data-tab="polls">Manage polls</button>';
       el.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
-    }catch(e){el.innerHTML='<p class="dash-empty">Polls could not be loaded.</p>';}
+    }catch(e){$('dashPollsBox').hidden=true;}
   }
   ['bkSearch','bkInstr','bkRange','bkSort'].forEach(id=>{const el=$(id);if(el)el.addEventListener(id==='bkSearch'?'input':'change',renderBookingsList);});
   ['userType','userSort'].forEach(id=>{const el=$(id);if(el)el.addEventListener('change',renderUsers);});

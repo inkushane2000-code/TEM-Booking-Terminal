@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=47">
+<link rel="stylesheet" href="styles.css?v=49">
 </head>
 <body class="op-page">
 
@@ -75,11 +75,18 @@
     <section class="op-section" id="tab-dashboard" role="tabpanel" aria-labelledby="tabbtn-dashboard" hidden>
       <div class="op-head"><div><div class="op-eyebrow">Overview</div><h2>Dashboard</h2><p>Today at a glance: sessions, what is coming up, and anything that needs your attention.</p></div><div class="op-head-actions"><button class="btn btn-primary" type="button" id="dashAdd">Add Booking</button><button class="btn btn-secondary" type="button" data-tab="slots">Block a slot</button><button class="btn btn-secondary" type="button" data-tab="notices">New notification</button></div></div>
       <div class="dash-stats" id="dashStats"></div>
-      <div class="dash-grid">
-        <div class="panel op-card"><h3>Today&rsquo;s sessions</h3><div id="dashToday" class="dash-list"></div></div>
-        <div class="panel op-card"><h3>Next 7 days</h3><div id="dashUpcoming" class="dash-list"></div></div>
-        <div class="panel op-card"><h3>Open polls</h3><div id="dashPolls" class="dash-list"><p class="dash-empty">Loading…</p></div></div>
-      </div>
+      <details class="dash-panel" id="dashTodayBox" open>
+        <summary><span>Today&rsquo;s sessions</span><span class="dash-badge" id="dashTodayCount">0</span></summary>
+        <div id="dashToday" class="dash-cards"></div>
+      </details>
+      <details class="dash-panel" id="dashNextBox">
+        <summary><span>Next 7 days</span><span class="dash-badge" id="dashNextCount">0</span></summary>
+        <div id="dashUpcoming" class="dash-cards"></div>
+      </details>
+      <details class="dash-panel" id="dashPollsBox" hidden>
+        <summary><span>Open polls</span><span class="dash-badge" id="dashPollsCount">0</span></summary>
+        <div id="dashPolls" class="dash-list"></div>
+      </details>
     </section>
 
     <section class="op-section" id="tab-bookings" role="tabpanel" aria-labelledby="tabbtn-bookings" hidden>
@@ -176,6 +183,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=9"></script>
+<script src="operator.js?v=12"></script>
 </body>
 </html>
