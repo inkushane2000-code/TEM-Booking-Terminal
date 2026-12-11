@@ -9,43 +9,101 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=18">
+<link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body class="op-page">
 
 <!-- SIGN IN -->
-<main class="op-login-wrap" id="opLogin" hidden>
-  <form class="panel op-login" id="opLoginForm" novalidate>
-    <div class="op-login-brand"><img src="assets/iisc-emblem.png" alt="" width="44" height="40"><div><div class="brand-name">EM Facility</div><div class="op-login-sub">Operator Console</div></div></div>
-    <p class="panel-copy">Sign in with your operator account.</p>
-    <div class="field"><label for="opLoginEmail">Email</label><input type="email" id="opLoginEmail" autocomplete="username" required></div>
-    <div class="field"><label for="opLoginPassword">Password</label><input type="password" id="opLoginPassword" autocomplete="current-password" required></div>
-    <div class="op-login-msg" id="opLoginMsg" role="alert"></div>
-    <button class="btn btn-primary" id="opLoginSubmit" type="submit">Sign in</button>
-    <a class="op-back" href="/">&larr; Back to the booking site</a>
-  </form>
-</main>
+<div class="op-login-wrap" id="opLogin" hidden>
+  <aside class="op-login-aside">
+    <div class="brand"><div class="brand-mark brand-mark-iisc"><img src="assets/iisc-emblem.png" alt="IISc logo"></div><div><div class="brand-name">EM Facility</div><div class="brand-sub">Indian Institute of Science</div></div></div>
+    <div class="op-login-copy">
+      <div class="eyebrow">Staff access</div>
+      <h1>Operator Console</h1>
+      <p>Manage bookings, users, slots, holidays and the PI directory for the Electron Microscopy Facility.</p>
+    </div>
+    <img class="op-login-art" src="assets/talos-l120c.webp" alt="" aria-hidden="true">
+    <div class="op-login-foot">Division of Biological Sciences · IISc Bangalore</div>
+  </aside>
+  <main class="op-login-main">
+    <form class="op-login-card" id="opLoginForm" novalidate>
+      <h2>Sign in</h2>
+      <p class="op-login-lead">Use your operator account to continue.</p>
+      <div class="field"><label for="opLoginEmail">Email</label><input type="email" id="opLoginEmail" autocomplete="username" required></div>
+      <div class="field"><label for="opLoginPassword">Password</label><input type="password" id="opLoginPassword" autocomplete="current-password" required></div>
+      <div class="op-login-msg" id="opLoginMsg" role="alert"></div>
+      <button class="btn btn-primary" id="opLoginSubmit" type="submit">Sign in</button>
+      <a class="op-back" href="/">&larr; Back to the booking site</a>
+    </form>
+  </main>
+</div>
 
 <!-- CONSOLE -->
-<div id="opConsole" hidden>
-  <header class="op-topbar">
-    <div class="op-topbar-brand"><img src="assets/iisc-emblem.png" alt="" width="40" height="36"><div><div class="brand-name">EM Facility</div><div class="op-login-sub">Operator Console</div></div></div>
-    <div class="op-topbar-actions">
-      <span class="op-user" id="opUserEmail"></span>
-      <a class="btn btn-secondary" href="/">Booking site</a>
-      <button class="btn btn-primary" id="opLogout" type="button">Log out</button>
+<div class="app" id="opConsole" hidden>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark brand-mark-iisc"><img src="assets/iisc-emblem.png" alt="IISc logo"></div>
+      <div><div class="brand-name">EM Facility</div><div class="brand-sub">Operator Console</div></div>
     </div>
-  </header>
-  <main class="op-main">
-    <div id="operatorView">
-      <div class="panel forms-hero"><h2>Operator Console</h2><p>Facility-side controls for the single operator managing both instruments. Every action here is checked by the server against your operator account.</p></div>
-      <div class="operator-grid">
-        <div class="panel operator-card"><h3>Slot Controls</h3><p>Block a date and time slot for maintenance or facility reasons. A maintenance block prevents bookings on every instrument for that slot.</p><div class="field"><label for="opDate">Date</label><input type="date" id="opDate"></div><div class="field"><label for="opSlot">Slot</label><div class="select-wrap"><select id="opSlot"></select></div></div><div class="field"><label for="opInstrument">Instrument</label><div class="select-wrap"><select id="opInstrument"></select></div></div><button class="btn btn-secondary" id="btnMaintenance">Toggle Maintenance</button></div>
-        <div class="panel operator-card holiday-card"><h3>IISc Holidays</h3><p>Students cannot book on these dates. The IISc Public Relations Office list is checked twice a day and loaded automatically when a new or revised list is published. Add extra closures here; removed dates stay removed.</p><div class="holiday-sync"><div id="holidaySyncStatus" class="holiday-sync-status">Checking sync status…</div><button class="btn btn-secondary" id="btnSyncHolidays" type="button">Check IISc now</button></div><div class="holiday-add"><div class="field"><label for="holidayDate">Date</label><input type="date" id="holidayDate"></div><div class="field"><label for="holidayName">Holiday</label><input type="text" id="holidayName" placeholder="e.g. Diwali (Deepavali)"></div><button class="btn btn-primary" id="btnAddHoliday" type="button">Add holiday</button></div><div id="holidayList" class="holiday-list"></div></div>
-        <div class="panel operator-card pi-directory"><div class="pi-directory-head"><div><h3>PI Directory</h3><p>Each PI can hold at most <b>3 slots per day</b> and <b>5 per week</b> across all students and instruments (operator-added bookings are exempt). Names students type are matched to this list; unmatched names are added and marked <b>New</b>. Add spellings or merge duplicates so every variant counts towards the same PI.</p></div><button class="btn btn-primary" id="btnAddPi" type="button">Add PI</button></div><div id="piDirectoryList" class="pi-directory-list"><div class="empty-state">Loading PIs…</div></div></div>
-        <div class="panel operator-card"><h3>Current Bookings</h3><button class="btn btn-primary" id="btnAddOperatorBooking">Add Booking</button><div id="operatorBookings" class="operator-bookings"></div><button class="btn btn-secondary" id="btnExport">Export Booking List (CSV)</button><button class="btn btn-secondary" id="btnBulkExportForms">Download Booking Forms (ZIP)</button><p class="operator-export-note">Bulk download is available after the booking window closes Sunday at 11:00 AM.</p></div>
+    <nav class="nav" role="tablist" aria-label="Operator console sections">
+      <button type="button" class="nav-item" role="tab" id="tabbtn-bookings" data-tab="bookings" aria-controls="tab-bookings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M7 10h10M7 14h6"/></svg><span class="nav-label">Current Bookings</span><span class="nav-count" id="navCountBookings" hidden></span></button>
+      <button type="button" class="nav-item" role="tab" id="tabbtn-users" data-tab="users" aria-controls="tab-users" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3 3 0 010 5.6M18 14.8c1.8.7 3 2.4 3 5.2"/></svg><span class="nav-label">Users</span><span class="nav-count" id="navCountUsers" hidden></span></button>
+      <button type="button" class="nav-item" role="tab" id="tabbtn-slots" data-tab="slots" aria-controls="tab-slots" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="nav-label">Slot Controls</span></button>
+      <button type="button" class="nav-item" role="tab" id="tabbtn-holidays" data-tab="holidays" aria-controls="tab-holidays" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13.2l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg><span class="nav-label">Holidays</span></button>
+      <button type="button" class="nav-item" role="tab" id="tabbtn-pis" data-tab="pis" aria-controls="tab-pis" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10.5" r="2.2"/><path d="M5.8 16.5c.5-1.7 1.8-2.6 3.2-2.6s2.7.9 3.2 2.6M15 9.5h3.5M15 13h3.5"/></svg><span class="nav-label">PI Directory</span></button>
+    </nav>
+    <div class="reg-window op-side-foot">
+      <div class="rw-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3 3 0 010 5.6M18 14.8c1.8.7 3 2.4 3 5.2"/></svg>Signed in</div>
+      <div class="op-side-user" id="opUserEmail"></div>
+      <a class="op-side-link" href="/">&larr; Back to booking site</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="user-chip">
+        <div class="avatar" id="opAvatar">?</div>
+        <div class="user-meta"><div class="user-name" id="opUserName">Operator</div><div class="user-role">Facility operator</div></div>
       </div>
+      <a class="btn btn-secondary op-site-link" href="/">Booking site</a>
+      <button class="btn btn-secondary op-logout" type="button" data-logout>Log out</button>
     </div>
+
+    <section class="op-section" id="tab-bookings" role="tabpanel" aria-labelledby="tabbtn-bookings" hidden>
+      <div class="op-head"><div><div class="op-eyebrow">Bookings</div><h2>Current Bookings</h2><p>Every confirmed session across all instruments. Edit or delete an entry, add a booking on a user’s behalf, or export the list.</p></div><div class="op-head-actions"><button class="btn btn-primary" id="btnAddOperatorBooking" type="button">Add Booking</button><button class="btn btn-secondary" id="btnExport" type="button">Export CSV</button><button class="btn btn-secondary" id="btnBulkExportForms" type="button">Download Forms (ZIP)</button></div></div>
+      <div class="panel op-card"><div id="operatorBookings" class="operator-bookings"></div><p class="operator-export-note">Bulk form download is available after the booking window closes Sunday at 11:00 AM IST.</p></div>
+    </section>
+
+    <section class="op-section" id="tab-users" role="tabpanel" aria-labelledby="tabbtn-users" hidden>
+      <div class="op-head"><div><div class="op-eyebrow">Directory</div><h2>Users</h2><p>Everyone who has booked with the facility, built from the current bookings. Contact details are visible to operators only.</p></div><div class="op-head-actions"><input type="search" id="userSearch" class="op-search" placeholder="Search name, email, PI…" aria-label="Search users"></div></div>
+      <div class="panel op-card"><div id="userList" class="user-list"></div></div>
+    </section>
+
+    <section class="op-section" id="tab-slots" role="tabpanel" aria-labelledby="tabbtn-slots" hidden>
+      <div class="op-head"><div><div class="op-eyebrow">Scheduling</div><h2>Slot Controls</h2><p>Block a date and time slot for maintenance or facility reasons. A maintenance block prevents bookings on every instrument for that slot. Choose the same slot again to remove the block.</p></div></div>
+      <div class="panel op-card op-form-card">
+        <div class="op-form-grid">
+          <div class="field"><label for="opDate">Date</label><input type="date" id="opDate"></div>
+          <div class="field"><label for="opSlot">Slot</label><div class="select-wrap"><select id="opSlot"></select></div></div>
+          <div class="field"><label for="opInstrument">Instrument</label><div class="select-wrap"><select id="opInstrument"></select></div></div>
+        </div>
+        <button class="btn btn-primary op-inline-btn" id="btnMaintenance" type="button">Toggle Maintenance</button>
+      </div>
+    </section>
+
+    <section class="op-section" id="tab-holidays" role="tabpanel" aria-labelledby="tabbtn-holidays" hidden>
+      <div class="op-head"><div><div class="op-eyebrow">Calendar</div><h2>IISc Holidays</h2><p>Students cannot book on these dates. The IISc Public Relations Office list is checked twice a day and loaded automatically when a new or revised list is published. Add extra closures here; removed dates stay removed.</p></div></div>
+      <div class="panel op-card holiday-card">
+        <div class="holiday-sync"><div id="holidaySyncStatus" class="holiday-sync-status">Checking sync status…</div><button class="btn btn-secondary" id="btnSyncHolidays" type="button">Check IISc now</button></div>
+        <div class="holiday-add"><div class="field"><label for="holidayDate">Date</label><input type="date" id="holidayDate"></div><div class="field"><label for="holidayName">Holiday</label><input type="text" id="holidayName" placeholder="e.g. Diwali (Deepavali)"></div><button class="btn btn-primary" id="btnAddHoliday" type="button">Add holiday</button></div>
+        <div id="holidayList" class="holiday-list"></div>
+      </div>
+    </section>
+
+    <section class="op-section" id="tab-pis" role="tabpanel" aria-labelledby="tabbtn-pis" hidden>
+      <div class="op-head"><div><div class="op-eyebrow">Directory</div><h2>PI Directory</h2><p>Each PI can hold at most <b>3 slots per day</b> and <b>5 per week</b> across all students and instruments (operator-added bookings are exempt). Names students type are matched to this list; unmatched names are added and marked <b>New</b>. Add spellings or merge duplicates so every variant counts towards the same PI.</p></div><div class="op-head-actions"><button class="btn btn-primary" id="btnAddPi" type="button">Add PI</button></div></div>
+      <div class="panel op-card"><div id="piDirectoryList" class="pi-directory-list"><div class="empty-state">Loading PIs…</div></div></div>
+    </section>
   </main>
 </div>
 
@@ -75,6 +133,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=1"></script>
+<script src="operator.js?v=2"></script>
 </body>
 </html>
