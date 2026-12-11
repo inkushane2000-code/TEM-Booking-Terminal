@@ -1028,3 +1028,8 @@ button.nav-item{width:100%;text-align:left;font-family:inherit;background:transp
 .poll-status.is-closed{background:#eef0f4;color:#566074;}
 .poll-lead{margin-top:6px;font-size:13.5px;color:#26304d;}
 @media (max-width:760px){.poll-admin-head{flex-direction:column;}.poll-admin-actions{justify-content:flex-start;}.poll-card{padding:18px;}}
+.poll-rule{margin-top:14px;padding:10px 14px;border-radius:10px;background:#fff7e6;border:1px solid #f3d9a4;color:#6b4300;font-size:13px;line-height:1.5;}
+.poll-who .poll-pi{flex:1 1 100%;}
+.poll-pending{margin-top:12px;padding:10px 14px;border-radius:10px;background:#f5f7ff;border:1px solid #dfe5fb;font-size:13px;color:#26304d;}
+.poll-pending summary{cursor:pointer;font-weight:600;}
+.poll-pending div{margin-top:8px;line-height:1.7;color:#566074;}
