@@ -585,3 +585,12 @@
   },15000);
   setInterval(()=>{if(remoteReady)loadAnnouncements().catch(e=>console.error('Announcements failed',e));},120000);
 })();
+
+/* Compact top menu on narrow screens: icons only, tap the menu button to show labels */
+(function(){
+  const sb=document.querySelector('.sidebar'), btn=document.getElementById('sidebarToggle');
+  if(!sb||!btn) return;
+  const set=on=>{sb.classList.toggle('expanded',on);btn.setAttribute('aria-expanded',String(on));btn.setAttribute('aria-label',on?'Hide menu labels':'Show menu labels');};
+  btn.addEventListener('click',()=>set(!sb.classList.contains('expanded')));
+  sb.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>set(false)));
+})();
