@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=59">
+<link rel="stylesheet" href="styles.css?v=60">
 </head>
 <body class="op-page">
 
@@ -53,6 +53,7 @@
       <button type="button" class="nav-item" role="tab" id="tabbtn-holidays" data-tab="holidays" aria-controls="tab-holidays" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13.2l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg><span class="nav-label">Holidays</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-pis" data-tab="pis" aria-controls="tab-pis" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10.5" r="2.2"/><path d="M5.8 16.5c.5-1.7 1.8-2.6 3.2-2.6s2.7.9 3.2 2.6M15 9.5h3.5M15 13h3.5"/></svg><span class="nav-label">PI Directory</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-superusers" data-tab="superusers" aria-controls="tab-superusers" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.3 6.8 19.1l1-5.8L3.5 9.2l5.9-.9L12 3z"/></svg><span class="nav-label">Super Users</span></button>
+      <button type="button" class="nav-item" role="tab" id="tabbtn-mail" data-tab="mail" aria-controls="tab-mail" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span class="nav-label">Mail</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-notices" data-tab="notices" aria-controls="tab-notices" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15z"/><path d="M10 21a2 2 0 004 0"/></svg><span class="nav-label">Notifications</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-polls" data-tab="polls" aria-controls="tab-polls" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nav-label">Polls</span><span class="nav-count" id="navCountPolls" hidden></span></button>
     </nav>
@@ -139,6 +140,41 @@
         <div id="suList"><div class="empty-state">Loading…</div></div>
       </div>
     </section>
+    <section class="op-section" id="tab-mail" role="tabpanel" aria-labelledby="tabbtn-mail" hidden>
+      <div class="op-head"><div><div class="op-eyebrow">Communication</div><h2>Mail</h2><p>Send a notification from the facility to everyone on the mailing list: PIs, lab contacts or anyone you add. Messages go out through the facility’s Gmail account as <b>BCC</b>, so recipients never see each other’s addresses.</p></div></div>
+      <div id="mailStatus" class="mail-status" role="status">Checking mail setup…</div>
+
+      <div class="panel op-card">
+        <h3 class="op-card-title">Compose</h3>
+        <div class="field"><label for="mailSubject">Subject <span class="required">*</span></label><input type="text" id="mailSubject" maxlength="150" placeholder="e.g. Talos L120C unavailable on 18 Dec"></div>
+        <div class="field"><label for="mailBody">Message <span class="required">*</span></label><textarea id="mailBody" rows="8" maxlength="10000" placeholder="Dear PIs,&#10;&#10;…"></textarea></div>
+        <div class="mail-actions">
+          <button type="button" class="btn btn-secondary" id="mailTest">Send a test to me</button>
+          <button type="button" class="btn btn-primary" id="mailSend">Send to everyone</button>
+          <span class="mail-count" id="mailCount"></span>
+        </div>
+      </div>
+
+      <div class="panel op-card">
+        <h3 class="op-card-title">Mailing list <span class="mail-total" id="mailTotal"></span></h3>
+        <div class="su-form mail-add">
+          <div class="field"><label for="mailName">Name</label><input type="text" id="mailName" maxlength="120" placeholder="e.g. Prof. Somnath Dutta" autocomplete="off"></div>
+          <div class="field"><label for="mailEmail">Email <span class="required">*</span></label><input type="email" id="mailEmail" maxlength="200" placeholder="name@iisc.ac.in" autocomplete="off"></div>
+          <button type="button" class="btn btn-primary" id="mailAdd">Add</button>
+        </div>
+        <details class="mail-import"><summary>Import many at once (from Google Sheets, Contacts or a CSV)</summary>
+          <p class="op-hint">Paste one person per line: <code>Name, email</code> or just <code>email</code>. In Google Sheets, select the two columns (name, email), copy, and paste here. Duplicates are skipped.</p>
+          <textarea id="mailBulk" rows="6" placeholder="Somnath Dutta, sd@iisc.ac.in&#10;vidya@iisc.ac.in"></textarea>
+          <button type="button" class="btn btn-secondary" id="mailImport">Import</button>
+        </details>
+        <div id="mailList"><div class="empty-state">Loading…</div></div>
+      </div>
+
+      <div class="panel op-card">
+        <h3 class="op-card-title">Sent messages</h3>
+        <div id="mailHistory"><div class="empty-state">Loading…</div></div>
+      </div>
+    </section>
     <section class="op-section" id="tab-notices" role="tabpanel" aria-labelledby="tabbtn-notices" hidden>
       <div class="op-head"><div><div class="op-eyebrow">Announcements</div><h2>Notifications</h2><p>Messages published here scroll across the top of the booking site for everyone to see: workshops, maintenance shutdowns, schedule changes or any other announcement. Hide or delete a message when it is no longer needed.</p></div></div>
       <div class="panel op-card">
@@ -198,6 +234,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=16"></script>
+<script src="operator.js?v=17"></script>
 </body>
 </html>

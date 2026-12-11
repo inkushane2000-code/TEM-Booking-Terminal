@@ -121,7 +121,7 @@
   ['userType','userSort'].forEach(id=>{const el=$(id);if(el)el.addEventListener('change',renderUsers);});
   if($('bkInstr'))$('bkInstr').insertAdjacentHTML('beforeend',INSTRUMENTS.map(i=>`<option value="${i.key}">${esc(i.name)}</option>`).join(''));
   if($('dashAdd'))$('dashAdd').addEventListener('click',()=>$('btnAddOperatorBooking').click());
-  const TABS=['dashboard','bookings','users','slots','holidays','pis','superusers','notices','polls'];
+  const TABS=['dashboard','bookings','users','slots','holidays','pis','superusers','mail','notices','polls'];
   function showTab(name,push=true){
     if(!TABS.includes(name))name='dashboard';
     TABS.forEach(t=>{
@@ -134,6 +134,7 @@
     if(name==='holidays')renderHolidayAdmin();
     if(name==='pis')loadPiAdmin();
     if(name==='superusers')loadSuperUsers();
+    if(name==='mail')loadMail();
     if(name==='notices')loadNotices();
     if(name==='polls')loadPolls();
     window.scrollTo(0,0);
@@ -418,6 +419,100 @@
     if(error){showToast(/duplicate|unique/i.test(error.message||'')?'That name and PI are already listed.':(error.message||'Could not add.'));return;}
     $('suName').value='';$('suPi').value='';await loadSuperUsers();showToast(`${name} added as a Super User.`);
   };
+
+
+  // Operator: Mail (broadcast notifications to the mailing list through Gmail)
+  let mailList=[];
+  async function mailRequest(action,payload={}){
+    const {data:{session}}=await operatorClient.auth.getSession();
+    if(!session?.access_token){const e=new Error('Please sign in to the Operator Console.');e.status=401;throw e;}
+    const response=await fetch(SUPABASE_URL+'/functions/v1/send-mail',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({action,...payload})});
+    const result=await response.json().catch(()=>({}));
+    if(response.status===404)throw new Error('The mail service is not deployed yet (send-mail function).');
+    if(response.status===401){forceLogout('Operator access denied or expired. Please sign in again.');throw new Error('Unauthorized');}
+    if(!response.ok)throw new Error(result.error||`Mail request failed (${response.status})`);
+    return result;
+  }
+  function mailActive(){return mailList.filter(r=>r.active);}
+  function renderMailCounts(){
+    const n=mailActive().length;
+    $('mailTotal').textContent=mailList.length?`· ${n} active of ${mailList.length}`:'';
+    $('mailCount').textContent=n?`Goes to ${n} recipient${n===1?'':'s'}`:'No active recipients yet';
+    $('mailSend').disabled=!n;
+  }
+  function renderMailList(){
+    const wrap=$('mailList');
+    wrap.innerHTML=mailList.length?`<div class="su-head mail-head"><span>Name</span><span>Email</span><span></span></div>`+mailList.map(r=>`<div class="su-row mail-row${r.active?'':' is-off'}" data-id="${esc(r.id)}"><span class="mail-name">${esc(r.name||'—')}</span><span class="mail-email">${esc(r.email)}</span><div class="su-actions"><button type="button" class="btn btn-secondary mail-toggle">${r.active?'Pause':'Enable'}</button><button type="button" class="btn btn-secondary mail-del">Remove</button></div></div>`).join(''):'<div class="empty-state">The mailing list is empty. Add people above, or import a list.</div>';
+    wrap.querySelectorAll('.mail-row').forEach(row=>{
+      const id=row.dataset.id,r=mailList.find(x=>x.id===id);
+      row.querySelector('.mail-toggle').onclick=async()=>{const {error}=await operatorClient.from('mail_recipients').update({active:!r.active}).eq('id',id);if(error){showToast(error.message);return;}await loadMailList();};
+      row.querySelector('.mail-del').onclick=async()=>{if(!confirm(`Remove ${r.email} from the mailing list?`))return;const {error}=await operatorClient.from('mail_recipients').delete().eq('id',id);if(error){showToast(error.message);return;}await loadMailList();showToast('Removed.');};
+    });
+    renderMailCounts();
+  }
+  async function loadMailList(){
+    const {data,error}=await operatorClient.from('mail_recipients').select('id,name,email,active').order('name');
+    if(error){$('mailList').innerHTML=`<div class="empty-state">${esc(/mail_recipients/i.test(error.message||'')?'The mailing tables are not set up yet. Run supabase/mailing.sql in the Supabase SQL Editor.':(error.message||'Could not load the mailing list.'))}</div>`;mailList=[];renderMailCounts();return;}
+    mailList=data||[];renderMailList();
+  }
+  async function loadMailHistory(){
+    const wrap=$('mailHistory');
+    const {data,error}=await operatorClient.from('mail_log').select('id,subject,recipients,failed,kind,sent_by_email,created_at').order('created_at',{ascending:false}).limit(15);
+    if(error){wrap.innerHTML='<div class="empty-state">History appears here once the mailing tables are set up.</div>';return;}
+    wrap.innerHTML=(data||[]).length?data.map(m=>`<div class="mail-hist"><div><b>${esc(m.subject)}</b>${m.kind==='test'?' <span class="mail-tag">Test</span>':''}<div class="mail-meta">${esc(new Date(m.created_at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))} · ${esc(m.sent_by_email||'operator')}</div></div><div class="mail-meta">${m.recipients} sent${m.failed?` · <b class="mail-fail">${m.failed} failed</b>`:''}</div></div>`).join(''):'<div class="empty-state">Nothing sent yet.</div>';
+  }
+  async function loadMailStatus(){
+    const box=$('mailStatus');
+    try{
+      const s=await mailRequest('status');
+      box.className='mail-status '+(s.configured?'is-ok':'is-warn');
+      box.innerHTML=s.configured?`Ready. Mail is sent from <b>${esc(s.from)}</b>.`:'Mail is <b>not set up yet</b>. The list and composer work, but sending needs the Gmail account connected (see <code>supabase/MAIL_SETUP.md</code>).';
+    }catch(e){box.className='mail-status is-warn';box.innerHTML=esc(e.message||'Could not check mail setup.');}
+  }
+  function loadMail(){loadMailStatus();loadMailList();loadMailHistory();}
+  function parseMailLines(text){
+    const out=[],seen=new Set();
+    for(const line of String(text||'').split(/\r?\n/)){
+      const m=line.match(/[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+/);if(!m)continue;
+      const email=m[0].toLowerCase();if(seen.has(email))continue;seen.add(email);
+      const name=line.replace(m[0],'').replace(/[<>"';\t,]+/g,' ').replace(/\s+/g,' ').trim().slice(0,120);
+      out.push({name,email});
+    }
+    return out;
+  }
+  async function addMailRecipients(rows){
+    const have=new Set(mailList.map(r=>r.email.toLowerCase())),fresh=rows.filter(r=>!have.has(r.email));
+    if(!fresh.length){showToast('Nothing new to add — those emails are already on the list.');return 0;}
+    const {error}=await operatorClient.from('mail_recipients').insert(fresh);
+    if(error){showToast(error.message||'Could not add.');return 0;}
+    await loadMailList();return fresh.length;
+  }
+  if($('mailAdd'))$('mailAdd').onclick=async()=>{
+    const email=$('mailEmail').value.trim().toLowerCase(),name=$('mailName').value.trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){showToast('Enter a valid email address.');return;}
+    const n=await addMailRecipients([{name,email}]);if(n){$('mailName').value='';$('mailEmail').value='';showToast(`${email} added.`);}
+  };
+  if($('mailImport'))$('mailImport').onclick=async()=>{
+    const rows=parseMailLines($('mailBulk').value);
+    if(!rows.length){showToast('No email addresses found in the pasted text.');return;}
+    const n=await addMailRecipients(rows);if(n){$('mailBulk').value='';showToast(`${n} added${rows.length>n?`, ${rows.length-n} already on the list`:''}.`);}
+  };
+  async function sendMail(kind){
+    const subject=$('mailSubject').value.trim(),body=$('mailBody').value.trim();
+    if(!subject||!body){showToast('Enter a subject and a message.');return;}
+    const n=mailActive().length;
+    if(kind==='send'&&!confirm(`Send “${subject}” to ${n} recipient${n===1?'':'s'}? This cannot be undone.`))return;
+    const btn=$(kind==='send'?'mailSend':'mailTest');btn.disabled=true;const label=btn.textContent;btn.textContent='Sending…';
+    try{
+      const r=await mailRequest(kind==='send'?'send':'test',{subject,body});
+      showToast(kind==='send'?`Sent to ${r.sent} recipient${r.sent===1?'':'s'}${r.failed?` (${r.failed} failed)`:''}.`:'Test sent to your own email.');
+      if(kind==='send'&&!r.failed){$('mailSubject').value='';$('mailBody').value='';}
+      loadMailHistory();
+    }catch(e){console.error(e);showToast(e.message||'Could not send.');}
+    finally{btn.textContent=label;btn.disabled=false;renderMailCounts();}
+  }
+  if($('mailSend'))$('mailSend').onclick=()=>sendMail('send');
+  if($('mailTest'))$('mailTest').onclick=()=>sendMail('test');
 
   // Operator: PI directory
   let piAdminList=[],editingPiId=null;

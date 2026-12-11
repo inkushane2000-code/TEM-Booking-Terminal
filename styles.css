@@ -1292,3 +1292,24 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .su-form .btn{justify-self:start}
 @media(max-width:700px){.su-form,.su-row,.su-head{grid-template-columns:1fr}}
 .su-row input{min-width:0}
+
+/* v60: Mail */
+.mail-status{margin:0 0 16px;padding:12px 16px;border-radius:12px;font-size:14px;border:1px solid var(--line,#dfe3ee);background:#f4f6fc;color:#2a3350}
+.mail-status.is-ok{background:#ecf8f0;border-color:#bfe3cb;color:#1d5a35}
+.mail-status.is-warn{background:#fff7e6;border-color:#f1d9a0;color:#7a4b00}
+.mail-status code,.op-hint code{background:rgba(31,42,92,.08);padding:1px 6px;border-radius:6px;font-size:12.5px}
+.mail-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.mail-actions .btn{width:auto !important}
+.mail-count,.mail-total{font-size:13px;color:#5a6380;font-weight:500}
+.mail-import{margin:6px 0 14px}
+.mail-import summary{cursor:pointer;font-weight:600;color:#1f2a5c;font-size:14px;padding:6px 0}
+.mail-import textarea{width:100%;margin:8px 0;box-sizing:border-box}
+.mail-import .btn{width:auto !important}
+.mail-row .mail-name{font-weight:600}
+.mail-row .mail-email{color:#4b5266;word-break:break-all}
+.mail-hist{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--line,#e3e7f2)}
+.mail-meta{font-size:12.5px;color:#5a6380;margin-top:2px}
+.mail-tag{background:#eef1fb;color:#33407a;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700}
+.mail-fail{color:#b42318}
+.mail-add{grid-template-columns:1fr 1fr 232px}
+@media(max-width:700px){.mail-add{grid-template-columns:1fr}}
