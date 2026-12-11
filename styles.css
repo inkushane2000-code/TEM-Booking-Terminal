@@ -1264,3 +1264,6 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 
 /* ---- v53: small Lunch tag next to 12:30-1:30 PM ---- */
 .lunch-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font:700 10.5px/1.6 Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#8a5a00;background:#fff3d1;border:1px solid #f0d58a;vertical-align:middle}
+.lunch-tag{display:table;margin:6px 0 0 !important}
+.time-stack{display:inline-flex;flex-direction:column;align-items:center}
+.time-stack .lunch-tag{display:block;margin:6px 0 0 !important}
