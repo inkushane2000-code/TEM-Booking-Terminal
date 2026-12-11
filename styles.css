@@ -1330,3 +1330,13 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .super-pin-msg:empty{display:none}
 .super-pin-msg.is-ok{color:#1d5a35;font-weight:600}
 .super-pin-msg.is-bad{color:#b42318}
+
+/* v64: mailing list tick boxes, search and department filter */
+.mail-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.mail-tools .op-search{flex:1 1 220px;min-width:180px}
+.mail-head,.mail-row{grid-template-columns:34px minmax(0,1.3fr) minmax(0,1.4fr) auto!important}
+.mail-tick{display:flex;align-items:center;justify-content:center;cursor:pointer}
+.mail-tick input{width:18px;height:18px;accent-color:var(--primary,#5b2a86);cursor:pointer}
+.mail-dept{display:block;font-weight:400;color:#6a7288;font-size:.78rem;margin-top:2px}
+.mail-row.is-off .mail-name,.mail-row.is-off .mail-email{opacity:.55}
+@media(max-width:720px){.mail-head,.mail-row{grid-template-columns:34px 1fr!important}.mail-head span:nth-child(n+3){display:none}.mail-row .mail-email,.mail-row .su-actions{grid-column:2}}

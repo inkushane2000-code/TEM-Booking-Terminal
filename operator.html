@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=63">
+<link rel="stylesheet" href="styles.css?v=64">
 </head>
 <body class="op-page">
 
@@ -160,7 +160,7 @@
         <div class="field"><label for="mailBody">Message <span class="required">*</span></label><textarea id="mailBody" rows="8" maxlength="10000" placeholder="Dear PIs,&#10;&#10;…"></textarea></div>
         <div class="mail-actions">
           <button type="button" class="btn btn-secondary" id="mailTest">Send a test to me</button>
-          <button type="button" class="btn btn-primary" id="mailSend">Send to everyone</button>
+          <button type="button" class="btn btn-primary" id="mailSend">Send to selected</button>
           <span class="mail-count" id="mailCount"></span>
         </div>
       </div>
@@ -177,6 +177,13 @@
           <textarea id="mailBulk" rows="6" placeholder="Somnath Dutta, sd@iisc.ac.in&#10;vidya@iisc.ac.in"></textarea>
           <button type="button" class="btn btn-secondary" id="mailImport">Import</button>
         </details>
+        <div class="mail-tools">
+          <input type="search" id="mailSearch" class="op-search" placeholder="Search name, email, department…" aria-label="Search the mailing list">
+          <select id="mailDept" class="op-select" aria-label="Filter by department"><option value="">All departments</option></select>
+          <button type="button" class="btn btn-secondary" id="mailTickBooked" title="Tick PIs who have a booking on record and untick everyone else">Tick only PIs who booked</button>
+          <button type="button" class="btn btn-secondary" id="mailTickShown">Tick shown</button>
+          <button type="button" class="btn btn-secondary" id="mailUntickShown">Untick shown</button>
+        </div>
         <div id="mailList"><div class="empty-state">Loading…</div></div>
       </div>
 
@@ -244,6 +251,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=18"></script>
+<script src="operator.js?v=19"></script>
 </body>
 </html>
