@@ -1291,3 +1291,4 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .su-form,.su-row,.su-head{grid-template-columns:1fr 1fr 232px}
 .su-form .btn{justify-self:start}
 @media(max-width:700px){.su-form,.su-row,.su-head{grid-template-columns:1fr}}
+.su-row input{min-width:0}

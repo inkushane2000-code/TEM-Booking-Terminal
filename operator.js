@@ -396,7 +396,8 @@
     const {data,error}=await operatorClient.from('super_users').select('id,name,pi_initials,active').order('name');
     if(error){console.error('Super Users failed',error);wrap.innerHTML=`<div class="empty-state">${esc(/super_users/i.test(error.message||'')?'The Super Users table is not set up yet. Run supabase/super_users.sql in the Supabase SQL Editor.':(error.message||'Could not load Super Users.'))}</div>`;return;}
     superUsers=data||[];
-    wrap.innerHTML=superUsers.length?superUsers.map(u=>`<div class="su-row${u.active?'':' is-off'}" data-id="${esc(u.id)}"><input type="text" class="su-n" maxlength="80" value="${esc(u.name)}" aria-label="Name"><input type="text" class="su-p" maxlength="12" value="${esc(u.pi_initials)}" aria-label="PI initials"><div class="su-actions"><button type="button" class="btn btn-secondary su-save">Save</button><button type="button" class="btn btn-secondary su-toggle">${u.active?'Pause':'Enable'}</button><button type="button" class="btn btn-secondary su-del">Remove</button></div></div>`).join(''):'<div class="empty-state">No Super Users yet. Add one above.</div>';
+    operatorClient.from('pis').select('name').order('name').then(({data:p})=>{const dl=$('suPiList');if(dl&&p)dl.innerHTML=p.map(x=>`<option value="${esc(x.name.replace(/^(Dr\.?|Prof\.?)\s+/i,''))}"></option>`).join('');});
+    wrap.innerHTML=superUsers.length?superUsers.map(u=>`<div class="su-row${u.active?'':' is-off'}" data-id="${esc(u.id)}"><input type="text" class="su-n" maxlength="80" value="${esc(u.name)}" aria-label="Name"><input type="text" class="su-p" maxlength="80" value="${esc(u.pi_initials)}" aria-label="PI"><div class="su-actions"><button type="button" class="btn btn-secondary su-save">Save</button><button type="button" class="btn btn-secondary su-toggle">${u.active?'Pause':'Enable'}</button><button type="button" class="btn btn-secondary su-del">Remove</button></div></div>`).join(''):'<div class="empty-state">No Super Users yet. Add one above.</div>';
     wrap.querySelectorAll('.su-row').forEach(row=>{
       const id=row.dataset.id,u=superUsers.find(x=>x.id===id);
       row.querySelector('.su-save').onclick=()=>saveSuperUser(id,{name:row.querySelector('.su-n').value.trim(),pi_initials:row.querySelector('.su-p').value.trim()},'Saved.');
@@ -405,14 +406,14 @@
     });
   }
   async function saveSuperUser(id,patch,msg){
-    if('name' in patch&&(patch.name.length<2||!patch.pi_initials)){showToast('Enter both the name and the PI initials.');return;}
+    if('name' in patch&&(patch.name.length<2||!patch.pi_initials)){showToast('Enter both the name and the PI.');return;}
     const {error}=await operatorClient.from('super_users').update(patch).eq('id',id);
     if(error){showToast(/duplicate|unique/i.test(error.message||'')?'That name and PI are already listed.':(error.message||'Could not save.'));return;}
     await loadSuperUsers();showToast(msg);
   }
   if($('suAdd'))$('suAdd').onclick=async()=>{
     const name=$('suName').value.trim(),pi=$('suPi').value.trim();
-    if(name.length<2||!pi){showToast('Enter both the name and the PI initials.');return;}
+    if(name.length<2||!pi){showToast('Enter both the name and the PI.');return;}
     const {error}=await operatorClient.from('super_users').insert({name,pi_initials:pi});
     if(error){showToast(/duplicate|unique/i.test(error.message||'')?'That name and PI are already listed.':(error.message||'Could not add.'));return;}
     $('suName').value='';$('suPi').value='';await loadSuperUsers();showToast(`${name} added as a Super User.`);

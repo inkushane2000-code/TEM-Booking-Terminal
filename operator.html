@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
-<link rel="stylesheet" href="styles.css?v=58">
+<link rel="stylesheet" href="styles.css?v=59">
 </head>
 <body class="op-page">
 
@@ -126,15 +126,16 @@
       <div class="panel op-card"><div id="piDirectoryList" class="pi-directory-list"><div class="empty-state">Loading PIs…</div></div></div>
     </section>
     <section class="op-section" id="tab-superusers" role="tabpanel" aria-labelledby="tabbtn-superusers" hidden>
-      <div class="op-head"><div><div class="op-eyebrow">Access</div><h2>Super Users</h2><p>Only the people listed here can book the reserved <b>9:30–10:30 AM</b> and <b>12:30–1:30 PM</b> slots. They book from <b>24 hours before</b> the session, outside the weekly Friday–Sunday cycle, and these slots do not count toward a PI’s limits. A booking is accepted when the typed <b>name</b> contains the listed name and the <b>PI</b> is the listed initials (or that PI’s name).</p></div></div>
+      <div class="op-head"><div><div class="op-eyebrow">Access</div><h2>Super Users</h2><p>Only the people listed here can book the reserved <b>9:30–10:30 AM</b> and <b>12:30–1:30 PM</b> slots. They book from <b>24 hours before</b> the session, outside the weekly Friday–Sunday cycle, and these slots do not count toward a PI’s limits. A booking is accepted when the typed <b>name</b> contains the listed name and the <b>PI</b> is the listed PI (full name, or a spelling or initials the PI Directory knows).</p></div></div>
       <div class="panel op-card">
         <h3 class="op-card-title">Add a Super User</h3>
         <div class="su-form">
           <div class="field"><label for="suName">Name <span class="required">*</span></label><input type="text" id="suName" maxlength="80" placeholder="e.g. Sahil" autocomplete="off"></div>
-          <div class="field"><label for="suPi">PI initials <span class="required">*</span></label><input type="text" id="suPi" maxlength="12" placeholder="e.g. TH" autocomplete="off"></div>
+          <div class="field"><label for="suPi">PI (full name) <span class="required">*</span></label><input type="text" id="suPi" maxlength="80" list="suPiList" placeholder="e.g. Tanweer Hussain" autocomplete="off"></div>
           <button type="button" class="btn btn-primary" id="suAdd">Add</button>
         </div>
-        <div class="su-head"><span>Name</span><span>PI initials</span><span></span></div>
+        <datalist id="suPiList"></datalist>
+        <div class="su-head"><span>Name</span><span>PI</span><span></span></div>
         <div id="suList"><div class="empty-state">Loading…</div></div>
       </div>
     </section>
@@ -197,6 +198,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=15"></script>
+<script src="operator.js?v=16"></script>
 </body>
 </html>
