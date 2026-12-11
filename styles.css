@@ -1325,3 +1325,8 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .optional{font-weight:400;color:#5a6380;font-size:12.5px}
 .su-pin-form{grid-template-columns:1fr 1fr 232px}
 @media(max-width:700px){.su-pin-form{grid-template-columns:1fr}.su-pin-form>div:empty{display:none}}
+
+.super-pin-msg{font-size:12.5px;margin-top:6px;min-height:0}
+.super-pin-msg:empty{display:none}
+.super-pin-msg.is-ok{color:#1d5a35;font-weight:600}
+.super-pin-msg.is-bad{color:#b42318}
