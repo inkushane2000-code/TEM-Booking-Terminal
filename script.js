@@ -594,3 +594,8 @@
   btn.addEventListener('click',()=>set(!sb.classList.contains('expanded')));
   sb.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>set(false)));
 })();
+
+/* "Book a slot" buttons on instrument cards jump to the dashboard */
+document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>{
+  const t=document.querySelector('.nav-item[data-view="'+b.dataset.goto+'"]'); if(t){t.click();window.scrollTo({top:0,behavior:'smooth'});}
+}));

@@ -1073,3 +1073,29 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
   .sidebar.expanded .nav-item{font-size:13.5px !important;gap:10px;justify-content:flex-start;padding:10px 12px !important}
   .sidebar.expanded .reg-window{display:grid !important}
 }
+
+/* ---- v31: inner pages (instruments, forms, guidelines, support) ---- */
+.forms-hero{position:relative;overflow:hidden;color:#fff;border:0 !important;background:linear-gradient(120deg,#0a1a50 0%,#1a3a9e 60%,#2b5bff 130%) !important;padding:26px 28px !important}
+.forms-hero::after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.16),transparent 70%);pointer-events:none}
+.forms-hero h2{color:#fff !important;font-size:26px;margin:0 0 8px}
+.forms-hero p{color:#d3dcf7 !important;max-width:760px;line-height:1.65}
+.forms-hero b{color:#fff}
+@media (min-width:900px){
+  .instruments-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .instruments-grid .instrument-card{grid-template-columns:1fr;gap:16px;align-items:start;padding:16px}
+  .instruments-grid .instrument-card:first-child{grid-column:1/-1}
+  .instruments-grid .instrument-card:not(:first-child) .instrument-visual{height:260px}
+}
+.instrument-card{transition:box-shadow .2s,border-color .2s;overflow:hidden}
+.instrument-card:hover{border-color:#b9c8f7;box-shadow:0 10px 30px rgba(11,42,107,.12)}
+.instrument-visual{background:#eef2fb !important;border-radius:12px}
+.inst-book{align-self:flex-start;margin-top:16px;width:auto;padding:10px 20px}
+.support-grid{max-width:none;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.support-card{border-top:3px solid var(--blue-600);transition:box-shadow .2s}
+.support-card:hover{box-shadow:0 10px 30px rgba(11,42,107,.12)}
+.support-card h3{font-size:17px;padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.guideline-card{transition:border-color .2s,box-shadow .2s}
+.guideline-card:hover{border-color:#b9c8f7;box-shadow:0 10px 30px rgba(11,42,107,.12)}
+.form-card{transition:border-color .2s,box-shadow .2s}
+.form-card:hover{border-color:#b9c8f7;box-shadow:0 10px 30px rgba(11,42,107,.12)}
+@media (min-width:900px){.instruments-grid .instrument-card:first-child{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center;gap:24px}.instruments-grid .glow-visuals .instrument-visual{height:260px}}
