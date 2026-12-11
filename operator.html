@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Operator Console — EM Facility</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="assets/iisc-emblem.png">
+<link rel="stylesheet" href="styles.css?v=18">
+</head>
+<body class="op-page">
+
+<!-- SIGN IN -->
+<main class="op-login-wrap" id="opLogin" hidden>
+  <form class="panel op-login" id="opLoginForm" novalidate>
+    <div class="op-login-brand"><img src="assets/iisc-emblem.png" alt="" width="44" height="40"><div><div class="brand-name">EM Facility</div><div class="op-login-sub">Operator Console</div></div></div>
+    <p class="panel-copy">Sign in with your operator account.</p>
+    <div class="field"><label for="opLoginEmail">Email</label><input type="email" id="opLoginEmail" autocomplete="username" required></div>
+    <div class="field"><label for="opLoginPassword">Password</label><input type="password" id="opLoginPassword" autocomplete="current-password" required></div>
+    <div class="op-login-msg" id="opLoginMsg" role="alert"></div>
+    <button class="btn btn-primary" id="opLoginSubmit" type="submit">Sign in</button>
+    <a class="op-back" href="/">&larr; Back to the booking site</a>
+  </form>
+</main>
+
+<!-- CONSOLE -->
+<div id="opConsole" hidden>
+  <header class="op-topbar">
+    <div class="op-topbar-brand"><img src="assets/iisc-emblem.png" alt="" width="40" height="36"><div><div class="brand-name">EM Facility</div><div class="op-login-sub">Operator Console</div></div></div>
+    <div class="op-topbar-actions">
+      <span class="op-user" id="opUserEmail"></span>
+      <a class="btn btn-secondary" href="/">Booking site</a>
+      <button class="btn btn-primary" id="opLogout" type="button">Log out</button>
+    </div>
+  </header>
+  <main class="op-main">
+    <div id="operatorView">
+      <div class="panel forms-hero"><h2>Operator Console</h2><p>Facility-side controls for the single operator managing both instruments. Every action here is checked by the server against your operator account.</p></div>
+      <div class="operator-grid">
+        <div class="panel operator-card"><h3>Slot Controls</h3><p>Block a date and time slot for maintenance or facility reasons. A maintenance block prevents bookings on every instrument for that slot.</p><div class="field"><label for="opDate">Date</label><input type="date" id="opDate"></div><div class="field"><label for="opSlot">Slot</label><div class="select-wrap"><select id="opSlot"></select></div></div><div class="field"><label for="opInstrument">Instrument</label><div class="select-wrap"><select id="opInstrument"></select></div></div><button class="btn btn-secondary" id="btnMaintenance">Toggle Maintenance</button></div>
+        <div class="panel operator-card holiday-card"><h3>IISc Holidays</h3><p>Students cannot book on these dates. The IISc Public Relations Office list is checked twice a day and loaded automatically when a new or revised list is published. Add extra closures here; removed dates stay removed.</p><div class="holiday-sync"><div id="holidaySyncStatus" class="holiday-sync-status">Checking sync status…</div><button class="btn btn-secondary" id="btnSyncHolidays" type="button">Check IISc now</button></div><div class="holiday-add"><div class="field"><label for="holidayDate">Date</label><input type="date" id="holidayDate"></div><div class="field"><label for="holidayName">Holiday</label><input type="text" id="holidayName" placeholder="e.g. Diwali (Deepavali)"></div><button class="btn btn-primary" id="btnAddHoliday" type="button">Add holiday</button></div><div id="holidayList" class="holiday-list"></div></div>
+        <div class="panel operator-card pi-directory"><div class="pi-directory-head"><div><h3>PI Directory</h3><p>Each PI can hold at most <b>3 slots per day</b> and <b>5 per week</b> across all students and instruments (operator-added bookings are exempt). Names students type are matched to this list; unmatched names are added and marked <b>New</b>. Add spellings or merge duplicates so every variant counts towards the same PI.</p></div><button class="btn btn-primary" id="btnAddPi" type="button">Add PI</button></div><div id="piDirectoryList" class="pi-directory-list"><div class="empty-state">Loading PIs…</div></div></div>
+        <div class="panel operator-card"><h3>Current Bookings</h3><button class="btn btn-primary" id="btnAddOperatorBooking">Add Booking</button><div id="operatorBookings" class="operator-bookings"></div><button class="btn btn-secondary" id="btnExport">Export Booking List (CSV)</button><button class="btn btn-secondary" id="btnBulkExportForms">Download Booking Forms (ZIP)</button><p class="operator-export-note">Bulk download is available after the booking window closes Sunday at 11:00 AM.</p></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 13l4 4L19 7"/></svg><span id="toastMsg"></span></div>
+
+<div class="modal-overlay" id="piModal">
+  <div class="modal-box">
+    <h3 id="piModalTitle">Edit PI</h3>
+    <div class="field"><label for="piNameEdit">PI name (as it should appear)</label><input id="piNameEdit" type="text" placeholder="e.g. Prof. Somnath Dutta"></div>
+    <div class="field"><label for="piAliasesEdit">Other spellings</label><textarea id="piAliasesEdit" rows="3" placeholder="One per line or comma-separated, e.g. SD"></textarea><div class="field-hint">Partial names, titles and initials (somnath, Dr. Somnath, S. Dutta) already match automatically. Add only nicknames or initials such as “SD”.</div></div>
+    <div class="field" id="piMergeField"><label for="piMergeTarget">Merge into another PI</label><div class="pi-merge-row"><div class="select-wrap"><select id="piMergeTarget"></select></div><button class="btn btn-secondary" id="piMergeBtn" type="button">Merge</button></div><div class="field-hint">Moves this PI’s bookings and spellings to the chosen PI, then removes this entry.</div></div>
+    <div class="modal-actions"><button class="btn btn-secondary" id="piCancel" type="button">Cancel</button><button class="btn btn-primary" id="piSave" type="button">Save PI</button></div>
+  </div>
+</div>
+<div class="modal-overlay" id="operatorBookingModal">
+    <div class="modal-box">
+      <h3 id="operatorBookingTitle">Add Booking</h3>
+      <div class="field"><label for="opUser">User name</label><input id="opUser" type="text"></div>
+      <div class="field"><label for="opPi">PI name</label><input id="opPi" type="text"></div>
+      <div class="field"><label for="opEmail">Email</label><input id="opEmail" type="email"></div>
+      <div class="field"><label for="opDateEdit">Date</label><input id="opDateEdit" type="date"></div>
+      <div class="field"><label for="opSlotEdit">Time slot</label><select id="opSlotEdit"></select></div>
+      <div class="field"><label for="opInstrumentEdit">Instrument</label><select id="opInstrumentEdit"></select></div>
+      <div class="modal-actions"><button class="btn btn-secondary" id="operatorBookingCancel">Cancel</button><button class="btn btn-primary" id="operatorBookingSave">Save Booking</button></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
+<script src="operator.js?v=1"></script>
+</body>
+</html>

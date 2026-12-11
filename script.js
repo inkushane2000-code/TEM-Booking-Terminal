@@ -2,9 +2,6 @@
   const SUPABASE_URL='https://feyaopefxbyhglbkqsch.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY='sb_publishable_uUmsgX_dU7t2iZx8xAcv2Q_LmauaxOI';
   const supabaseClient=window.supabase?.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
-  // Operators sign in with their own Supabase account on a separate client, so student (anonymous) sessions are untouched.
-  // The session lives in sessionStorage and ends when the tab closes.
-  const operatorClient=window.supabase?.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:'em-operator-auth',storage:window.sessionStorage,autoRefreshToken:true,persistSession:true}});
   let remoteUser=null;
   let remoteReady=false;
   let remoteChannel=null;
@@ -136,20 +133,11 @@
     if(maintenance.error)throw maintenance.error;
     const byId=new Map();
     [...(slots.data||[]),...(own.data||[])].forEach(r=>byId.set(r.id,{...byId.get(r.id),...r}));
-    if(sessionStorage.getItem('em_operator_unlocked')==='true'){
-      try{
-        const {bookings}=await adminBookingRequest('list');
-        (bookings||[]).forEach(r=>byId.set(r.id,{...byId.get(r.id),...r}));
-      }catch(error){
-        console.error('Operator booking list failed',error);
-      }
-    }
     applyRemoteRows([...byId.values()]);
     applyRemoteMaintenance(maintenance.data||[]);
     refreshPiUsage();
     renderAll();
     renderBookings();
-    renderOperator();
   }
   function subscribeToRemoteBookings(){
     remoteChannel=supabaseClient.channel('public-bookings')
@@ -214,9 +202,7 @@
         if(remoteRetryTimer){clearTimeout(remoteRetryTimer);remoteRetryTimer=null;}
         setBookingServiceStatus('Booking service connected. Your booking will be saved securely.','connected');
         loadPiDirectory();lookupPi();
-        if(document.getElementById('operatorView').style.display==='block'){loadPiAdmin();renderHolidayAdmin();}
         renderAll();
-        renderOperator();
       }catch(error){
         scheduleRemoteRetry(error);
       }finally{
@@ -418,149 +404,27 @@
         if(error)throw error;
         if(!data?.length)throw new Error('This booking was made from another browser, so it can’t be cancelled here. Please contact the facility.');
       }
-      delete state[k];save();showToast('Booking cancelled; the slot is available again.');renderAll();renderBookings();renderOperator();
+      delete state[k];save();showToast('Booking cancelled; the slot is available again.');renderAll();renderBookings();
     }catch(error){
       console.error('Cancel failed',error);
       showToast(error.message||'Booking could not be cancelled. Please try again.');
     }
   }
-  let editingOperatorBookingKey=null;
-  function renderOperator(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const rows=Object.entries(state).filter(([,r])=>r.status==='booked').sort((a,b)=>a[1].date.localeCompare(b[1].date)||a[1].slot-b[1].slot);wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span>${r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
-  function openOperatorBooking(key=null){editingOperatorBookingKey=key;const r=key?state[key]:null;document.getElementById('operatorBookingTitle').textContent=r?'Edit Booking':'Add Booking';document.getElementById('opUser').value=r?.user||'';document.getElementById('opPi').value=r?.pi||'';document.getElementById('opEmail').value=r?.email||'';document.getElementById('opDateEdit').value=r?.date||iso(weekStart);document.getElementById('opSlotEdit').value=String(r?.slot??0);document.getElementById('opInstrumentEdit').value=r?.instr||'TEM';document.getElementById('operatorBookingModal').classList.add('show');}
-  async function adminBookingRequest(action,booking){
-    if(!operatorClient)throw new Error('Booking service is not available');
-    const {data:{session}}=await operatorClient.auth.getSession();
-    if(!session?.access_token){const error=new Error('Please sign in to the Operator Console.');error.status=401;throw error;}
-    const response=await fetch(SUPABASE_URL+'/functions/v1/admin-booking',{
-      method:'POST',
-      headers:{
-        'Content-Type':'application/json',
-        apikey:SUPABASE_PUBLISHABLE_KEY,
-        Authorization:`Bearer ${session.access_token}`
-      },
-      body:JSON.stringify({action,booking})
-    });
-    const result=await response.json().catch(()=>({}));
-    if(response.status===401){
-      sessionStorage.removeItem('em_operator_unlocked');
-      operatorClient?.auth.signOut();
-      const error=new Error('Operator access denied or expired. Please sign in again.');error.status=401;throw error;
-    }
-    if(!response.ok)throw new Error(result.error||`Admin booking request failed (${response.status})`);
-    return result;
-  }
-  async function downloadBookingForm(key){
-    const booking=state[key];
-    if(!booking?.remoteId||!booking.formPath){showToast('No uploaded form is available for this booking.');return;}
-    try{
-      const {signedUrl}=await adminBookingRequest('download-form',{id:booking.remoteId});
-      const link=document.createElement('a');
-      link.href=signedUrl;
-      link.rel='noopener';
-      link.hidden=true;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    }catch(error){
-      console.error('Booking form download failed',error);
-      showToast(error.message||'Booking form could not be downloaded.');
-    }
-  }
-  async function downloadBookingFormsZip(){
-    const button=document.getElementById('btnBulkExportForms');
-    if(bookingWindow().active){showToast('Bulk form download is available after the booking window closes Sunday at 11:00 AM.');return;}
-    if(typeof window.JSZip!=='function'){showToast('ZIP support did not load. Refresh the page and try again.');return;}
-    button.disabled=true;
-    button.textContent='Preparing ZIP…';
-    try{
-      const startDate=bookingCycleWeek(),endDate=addDays(startDate,WEEK_LEN-1);
-      const {files}=await adminBookingRequest('bulk-download-forms',{start_date:iso(startDate),end_date:iso(endDate)});
-      if(!files.length){showToast('No uploaded booking forms were found for this booking week.');return;}
-      const zip=new window.JSZip();
-      for(const file of files){
-        const response=await fetch(file.signedUrl);
-        if(!response.ok)throw new Error(`Could not download ${file.userName}'s form (${response.status})`);
-        const safeName=file.userName.replace(/[<>:"/\\|?*\x00-\x1F]/g,'_').trim()||'User';
-        const safeCode=file.bookingCode.replace(/[^a-zA-Z0-9_-]/g,'_');
-        const originalName=file.originalName.replace(/[<>:"/\\|?*\x00-\x1F]/g,'_').split('/').pop()||'booking-form';
-        zip.file(`${safeName}_${safeCode}_${file.sessionDate}_${originalName}`,await response.arrayBuffer());
-      }
-      const blob=await zip.generateAsync({type:'blob',compression:'STORE'});
-      const link=document.createElement('a');
-      const downloadUrl=URL.createObjectURL(blob);
-      link.href=downloadUrl;
-      link.download=`EM_Facility_Booking_Forms_${iso(bookingCycleWeek())}.zip`;
-      link.hidden=true;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(()=>URL.revokeObjectURL(downloadUrl),1000);
-      showToast(`${files.length} booking form${files.length===1?'':'s'} downloaded as ZIP.`);
-    }catch(error){
-      console.error('Bulk booking form download failed',error);
-      showToast(error.message||'Booking forms could not be downloaded.');
-    }finally{
-      button.textContent='Download Booking Forms (ZIP)';
-      renderOperator();
-    }
-  }
-  async function saveOperatorBooking(){const date=document.getElementById('opDateEdit').value,slot=Number(document.getElementById('opSlotEdit').value),instr=document.getElementById('opInstrumentEdit').value;if(!remoteUser){showToast('Remote session is not ready. Please reload and try again.');return;}if(!date||!document.getElementById('opUser').value.trim()||!document.getElementById('opPi').value.trim()||!document.getElementById('opEmail').value.trim()){showToast('Complete the booking details first.');return;}const key=keyFor(instr,date,slot),existing=state[key];if(existing?.status==='booked'&&key!==editingOperatorBookingKey){showToast('That instrument slot is already booked.');return;}const old=editingOperatorBookingKey?state[editingOperatorBookingKey]:null;const booking={id:old?.remoteId,user_id:remoteUser.id,instrument_id:instr,session_date:date,slot,user_name:document.getElementById('opUser').value.trim(),pi_name:document.getElementById('opPi').value.trim(),email:document.getElementById('opEmail').value.trim(),phone:old?.phone||'',institution:old?.institution||'',specimen:old?.specimen||'Operator booking'};try{const remote=await adminBookingRequest('upsert',booking);state[key]={status:'booked',id:remote.booking_code||old?.id||'Admin booking',remoteId:remote.id,user:booking.user_name,pi:booking.pi_name,email:booking.email,phone:booking.phone,institution:booking.institution,specimen:booking.specimen,instr,date,slot,form:'Operator entry',createdAt:remote.created_at||new Date().toISOString()};if(editingOperatorBookingKey&&editingOperatorBookingKey!==key)delete state[editingOperatorBookingKey];save();document.getElementById('operatorBookingModal').classList.remove('show');renderAll();renderBookings();renderOperator();showToast('Admin booking saved remotely.');}catch(error){console.error(error);showToast(cleanDbError(error.message)||'Remote booking could not be saved.');}}
-  async function deleteOperatorBooking(key){const r=state[key];if(!r||!confirm(`Delete booking ${r.id}?`))return;try{if(r.remoteId)await adminBookingRequest('delete',{id:r.remoteId});delete state[key];save();renderAll();renderBookings();renderOperator();showToast('Booking deleted.');}catch(error){console.error(error);showToast('Remote booking could not be deleted.');}}
   function renderOptions(){
     const instrumentSelect=document.getElementById('fInstrument');
-    const operatorInstrumentSelect=document.getElementById('opInstrument');
-    [instrumentSelect,operatorInstrumentSelect,document.getElementById('opInstrumentEdit')].forEach((select,index)=>{
-      const previous=[...select.selectedOptions].map(option=>option.value);
-      const instruments=index===0?BOOKABLE_INSTRUMENTS:INSTRUMENTS;
-      select.innerHTML=instruments.map(instr=>`<option value="${instr.key}">${instr.name}</option>`).join('');
-      [...select.options].forEach(option=>{option.selected=previous.includes(option.value);});
-    });
-    ['fSlot','opSlot','opSlotEdit'].forEach(id=>{
-      const select=document.getElementById(id),previous=[...select.selectedOptions].map(option=>option.value);
-      select.innerHTML=SLOT_LABELS.map((label,index)=>`<option value="${index}">${label}</option>`).join('');
-      [...select.options].forEach(option=>{option.selected=previous.includes(option.value);});
-    });
+    const prevInstrument=[...instrumentSelect.selectedOptions].map(option=>option.value);
+    instrumentSelect.innerHTML=BOOKABLE_INSTRUMENTS.map(instr=>`<option value="${instr.key}">${instr.name}</option>`).join('');
+    [...instrumentSelect.options].forEach(option=>{option.selected=prevInstrument.includes(option.value);});
+    const slotSelect=document.getElementById('fSlot'),prevSlots=[...slotSelect.selectedOptions].map(option=>option.value);
+    slotSelect.innerHTML=SLOT_LABELS.map((label,index)=>`<option value="${index}">${label}</option>`).join('');
+    [...slotSelect.options].forEach(option=>{option.selected=prevSlots.includes(option.value);});
   }
   function renderAll(){weekStart=targetWeek();document.getElementById('weekRange').textContent=fmtRange();renderOptions();renderWindow();renderDayTabs();renderDateOptions();renderSchedule();renderIdentity();renderStatus();}
 
   function showToast(msg){const t=document.getElementById('toast');document.getElementById('toastMsg').textContent=msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),3200);}
   function switchView(view){
-    if(view==='operator'&&!ensureAdminAccess())return;
-    const views=['dashboard','bookings','operator','instruments','forms','guidelines','support'];views.forEach(v=>{const el=document.getElementById(v+'View');if(el)el.style.display=v===view?'block':'none';});document.querySelectorAll('.nav-item').forEach(i=>{i.classList.remove('active');i.removeAttribute('aria-current');});const target=document.querySelector(`.nav-item[data-view="${view}"]`);if(target){target.classList.add('active');target.setAttribute('aria-current','page');}if(view==='bookings')renderBookings();if(view==='operator'){renderOperator();loadPiAdmin();renderHolidayAdmin();}window.scrollTo({top:0,behavior:'smooth'});
+    const views=['dashboard','bookings','instruments','forms','guidelines','support'];views.forEach(v=>{const el=document.getElementById(v+'View');if(el)el.style.display=v===view?'block':'none';});document.querySelectorAll('.nav-item').forEach(i=>{i.classList.remove('active');i.removeAttribute('aria-current');});const target=document.querySelector(`.nav-item[data-view="${view}"]`);if(target){target.classList.add('active');target.setAttribute('aria-current','page');}if(view==='bookings')renderBookings();window.scrollTo({top:0,behavior:'smooth'});
   }
-  function ensureAdminAccess(){
-    if(sessionStorage.getItem('em_operator_unlocked')==='true')return true;
-    document.getElementById('adminLockModal').classList.add('show');
-    document.getElementById('adminEmail').focus();
-    return false;
-  }
-  // Operator sign-in: a Supabase account whose profile role is operator/admin. The admin-booking
-  // function re-checks that role on every request; nothing secret lives in this file.
-  async function unlockOperator(){
-    const emailInput=document.getElementById('adminEmail'),input=document.getElementById('adminPassword'),button=document.getElementById('adminUnlock');
-    const email=emailInput.value.trim(),password=input.value;
-    if(!email){emailInput.focus();return;}
-    if(!password){input.focus();return;}
-    if(!operatorClient){showToast('Booking service is not available. Please reload the page.');return;}
-    button.disabled=true;
-    try{
-      const {error}=await operatorClient.auth.signInWithPassword({email,password});
-      if(error){const e=new Error('Incorrect email or password.');e.status=401;throw e;}
-      await adminBookingRequest('verify');
-      sessionStorage.setItem('em_operator_unlocked','true');
-      input.value='';
-      document.getElementById('adminLockModal').classList.remove('show');
-      switchView('operator');
-      refreshRemoteBookings().catch(error=>console.error('Operator booking refresh failed',error));
-    }catch(error){
-      input.value='';
-      showToast(error.status===401?(error.message||'Incorrect email or password.'):(error.message||'Could not sign in.'));
-      input.focus();
-    }finally{
-      button.disabled=false;
-    }
-  }
-
   // Profile persistence
   ['fUserName','fPiName','fPhone','fEmail','fDepartment','fInstitution','fSpecimen'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{const f=getForm();saveProfile({fUserName:f.user,fPiName:f.pi,fPhone:f.phone,fEmail:f.email,fDepartment:f.department,fInstitution:f.institution,fSpecimen:f.specimen});renderStatus();renderSchedule();}));
   document.getElementById('fInstrument').addEventListener('change',()=>{renderStatus();renderSchedule();});
@@ -574,7 +438,7 @@
     const file=fileInput.files[0];
     const btn=document.getElementById('btnBook');btn.disabled=true;btn.classList.add('is-loading');btn.setAttribute('aria-busy','true');btn.textContent='Saving booking…';
     try{
-      const remote=await createRemoteBookings(f,file),bookings=f.slots.map(slot=>{const result=remote.find(row=>row.slot===slot),id=result?.id||'EM-'+new Date().getFullYear()+'-'+Math.random().toString(36).slice(2,8).toUpperCase();state[keyFor(f.instr,f.date,slot)]={status:'booked',id,user:f.user,pi:f.pi,phone:f.phone,email:f.email,institution:f.institution,department:f.department,userType:f.userType,specimen:f.specimen,instr:f.instr,date:f.date,slot,form:file.name,formPath:result?.formPath,createdAt:result?.createdAt||new Date().toISOString(),remoteId:result?.remoteId};save();return {...f,id,slot};});resetAttachment();pendingBooking=null;renderAll();renderBookings();renderOperator();showConfirmation(bookings);refreshPiUsage();loadPiDirectory();
+      const remote=await createRemoteBookings(f,file),bookings=f.slots.map(slot=>{const result=remote.find(row=>row.slot===slot),id=result?.id||'EM-'+new Date().getFullYear()+'-'+Math.random().toString(36).slice(2,8).toUpperCase();state[keyFor(f.instr,f.date,slot)]={status:'booked',id,user:f.user,pi:f.pi,phone:f.phone,email:f.email,institution:f.institution,department:f.department,userType:f.userType,specimen:f.specimen,instr:f.instr,date:f.date,slot,form:file.name,formPath:result?.formPath,createdAt:result?.createdAt||new Date().toISOString(),remoteId:result?.remoteId};save();return {...f,id,slot};});resetAttachment();pendingBooking=null;renderAll();renderBookings();showConfirmation(bookings);refreshPiUsage();loadPiDirectory();
     }catch(error){
       console.error('Supabase booking failed',error);
       if(!navigator.onLine||error instanceof TypeError||Number(error?.status)>=500){
@@ -590,7 +454,7 @@
   document.getElementById('confirmClose').onclick=()=>document.getElementById('confirmModal').classList.remove('show');
 
   // Keyboard access: div-based nav items and link cards behave as buttons (Tab, Enter, Space).
-  document.querySelectorAll('.nav-item,.ql-item').forEach(el=>{
+  document.querySelectorAll('.nav-item:not(a),.ql-item').forEach(el=>{
     el.setAttribute('role','button');el.tabIndex=0;
     el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click();}});
   });
@@ -600,14 +464,6 @@
   document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;document.querySelectorAll('.modal-overlay.show').forEach(m=>m.classList.remove('show'));pendingBooking=null;});
   document.querySelectorAll('.nav-item').forEach(i=>i.addEventListener('click',()=>{const v=i.dataset.view;if(v)switchView(v);}));
   document.querySelectorAll('[data-go]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.go)));
-  document.getElementById('adminUnlock').onclick=unlockOperator;
-  document.getElementById('adminCancel').onclick=()=>document.getElementById('adminLockModal').classList.remove('show');
-  document.getElementById('adminPassword').onkeydown=e=>{if(e.key==='Enter')unlockOperator();};
-  document.getElementById('adminEmail').onkeydown=e=>{if(e.key==='Enter')unlockOperator();};
-  document.getElementById('btnAddOperatorBooking').onclick=()=>openOperatorBooking();
-  document.getElementById('btnBulkExportForms').onclick=downloadBookingFormsZip;
-  document.getElementById('operatorBookingSave').onclick=saveOperatorBooking;
-  document.getElementById('operatorBookingCancel').onclick=()=>document.getElementById('operatorBookingModal').classList.remove('show');
   document.getElementById('mobileBarGo').onclick=()=>document.querySelector('.book-panel').scrollIntoView({behavior:'smooth',block:'start'});
   document.getElementById('qlUserForms').onclick=()=>switchView('forms');
   document.getElementById('linkToForms').onclick=e=>{e.preventDefault();switchView('forms');};
@@ -632,125 +488,12 @@
   document.getElementById('modalGoForms').onclick=()=>{hideAttachModal();pendingBooking=null;switchView('forms');};
   attachModal.onclick=e=>{if(e.target===attachModal){hideAttachModal();pendingBooking=null;}};
 
-  // Operator: PI directory
-  let piAdminList=[],editingPiId=null;
-  async function loadPiAdmin(){
-    const wrap=document.getElementById('piDirectoryList');if(!wrap)return;
-    try{
-      const {pis}=await adminBookingRequest('pi-list');
-      piAdminList=pis||[];
-      const order=[...piAdminList].sort((a,b)=>(a.status==='new'?0:1)-(b.status==='new'?0:1)||a.name.localeCompare(b.name));
-      wrap.innerHTML=order.length?order.map(pi=>`<div class="pi-row${pi.status==='new'?' is-new':''}"><div><b>${esc(pi.name)}</b>${pi.status==='new'?' <span class="pi-new">New</span>':''}<div class="pi-aliases">${pi.aliases.length?'Also: '+pi.aliases.map(esc).join(', '):''}</div></div><span class="pi-count">${pi.bookings} booking${pi.bookings===1?'':'s'}</span><button class="btn btn-secondary pi-edit" type="button" data-id="${esc(pi.id)}">${pi.status==='new'?'Review':'Edit'}</button></div>`).join(''):'<div class="empty-state">No PIs yet.</div>';
-      wrap.querySelectorAll('.pi-edit').forEach(b=>b.onclick=()=>openPiModal(b.dataset.id));
-    }catch(error){
-      console.error('PI directory failed',error);
-      wrap.innerHTML=`<div class="empty-state">${esc(error.message||'Could not load the PI directory.')}</div>`;
-    }
-  }
-  function openPiModal(id=null){
-    editingPiId=id;const pi=piAdminList.find(p=>p.id===id);
-    document.getElementById('piModalTitle').textContent=pi?(pi.status==='new'?'Review new PI':'Edit PI'):'Add PI';
-    document.getElementById('piNameEdit').value=pi?.name||'';
-    document.getElementById('piAliasesEdit').value=(pi?.aliases||[]).join(', ');
-    document.getElementById('piMergeField').hidden=!pi;
-    document.getElementById('piMergeTarget').innerHTML=piAdminList.filter(p=>p.id!==id).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
-    document.getElementById('piModal').classList.add('show');
-    document.getElementById('piNameEdit').focus();
-  }
-  async function afterPiChange(message){
-    document.getElementById('piModal').classList.remove('show');
-    await loadPiAdmin();loadPiDirectory();lookupPi();
-    refreshRemoteBookings().catch(error=>console.error(error));
-    showToast(message);
-  }
-  document.getElementById('btnAddPi').onclick=()=>openPiModal();
-  document.getElementById('piCancel').onclick=()=>document.getElementById('piModal').classList.remove('show');
-  document.getElementById('piSave').onclick=async()=>{
-    const name=document.getElementById('piNameEdit').value.trim();
-    if(!name){showToast('Enter the PI name.');return;}
-    const aliases=document.getElementById('piAliasesEdit').value.split(/[,\n]/).map(a=>a.trim()).filter(Boolean);
-    try{await adminBookingRequest('pi-save',{id:editingPiId,name,aliases});await afterPiChange('PI saved.');}
-    catch(error){console.error(error);showToast(error.message||'PI could not be saved.');}
-  };
-  document.getElementById('piMergeBtn').onclick=async()=>{
-    const from=piAdminList.find(p=>p.id===editingPiId),to=piAdminList.find(p=>p.id===document.getElementById('piMergeTarget').value);
-    if(!from||!to)return;
-    if(!confirm(`Merge “${from.name}” into “${to.name}”? Its ${from.bookings} booking(s) and spellings move to ${to.name}.`))return;
-    try{await adminBookingRequest('pi-merge',{from:from.id,to:to.id});await afterPiChange(`Merged into ${to.name}.`);}
-    catch(error){console.error(error);showToast(error.message||'PIs could not be merged.');}
-  };
-
-  // Operator: holidays
-  async function renderHolidayAdmin(){
-    const wrap=document.getElementById('holidayList');if(!wrap)return;
-    const today=iso(new Date()),upcoming=Object.entries(holidays).filter(([d])=>d>=today).sort();
-    wrap.innerHTML=upcoming.length?upcoming.map(([d,name])=>`<div class="holiday-row"><span class="mono">${esc(new Date(d+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'short',year:'numeric'}))}</span><span>${esc(name)}</span><button class="btn btn-secondary holiday-remove" type="button" data-date="${esc(d)}">Remove</button></div>`).join(''):'<div class="empty-state">No upcoming holidays loaded. Use “Check IISc now” or add them here.</div>';
-    wrap.querySelectorAll('.holiday-remove').forEach(b=>b.onclick=()=>setHoliday(b.dataset.date,null,false));
-    loadHolidaySync();
-  }
-  const SYNC_LABEL={ok:'Loaded',unchanged:'Loaded',not_published:'Not published yet',needs_review:'Needs your review',failed:'Check failed'};
-  function renderHolidaySync(log){
-    const box=document.getElementById('holidaySyncStatus');if(!box)return;
-    const year=new Date().getFullYear(),rows=[year,year+1].map(y=>log.find(r=>r.year===y)||{year:y,status:'not_published',message:y===year?'Not checked yet.':`IISc has not published the ${y} list yet.`});
-    const fmt=t=>t?new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'never';
-    // From mid-December, a missing next-year list means January bookings are not holiday-protected.
-    const late=new Date().getMonth()===11&&new Date().getDate()>=15;
-    box.innerHTML=rows.map(r=>{
-      const warn=r.status==='needs_review'||r.status==='failed'||(r.year===year&&r.status!=='ok')||(r.year===year+1&&late&&r.status!=='ok');
-      return `<div class="sync-row${warn?' is-warn':''}"><b>${r.year}</b> <span class="sync-badge sync-${esc(r.status)}">${esc(SYNC_LABEL[r.status]||r.status)}</span> <span class="sync-msg">${esc(r.message)}${r.pdf_url?` <a href="${esc(r.pdf_url)}" target="_blank" rel="noopener">PDF</a>`:''}</span></div>`;
-    }).join('')+`<div class="sync-when">Last checked ${esc(fmt(rows.map(r=>r.checked_at).filter(Boolean).sort().pop()))} · checks twice a day (07:00 and 19:00)</div>`;
-  }
-  async function loadHolidaySync(){
-    try{const {log}=await adminBookingRequest('holiday-sync-status');renderHolidaySync(log||[]);}
-    catch(error){const box=document.getElementById('holidaySyncStatus');if(box)box.textContent='Sync status unavailable: '+(error.message||error);}
-  }
-  document.getElementById('btnSyncHolidays').onclick=async(e)=>{
-    const btn=e.currentTarget;btn.disabled=true;btn.textContent='Checking…';
-    try{
-      const {reports}=await adminBookingRequest('holiday-sync');
-      await refreshRemoteBookings();renderHolidayAdmin();
-      const bad=(reports||[]).find(r=>r.status==='needs_review'||r.status==='failed');
-      showToast(bad?bad.message:(reports||[]).map(r=>r.message).join(' '));
-    }catch(error){console.error(error);showToast(error.message||'IISc check failed.');}
-    finally{btn.disabled=false;btn.textContent='Check IISc now';}
-  };
-  async function setHoliday(date,name,enabled){
-    if(!enabled&&!confirm(`Remove the holiday on ${date}? Students will be able to book that day, and the daily IISc check will not add it back.`))return;
-    try{
-      const result=await adminBookingRequest('holiday-set',{holiday_date:date,name,enabled});
-      await refreshRemoteBookings();renderHolidayAdmin();
-      showToast(enabled?(result.existingBookings?`Holiday added. ${result.existingBookings} existing booking(s) on that day were kept — contact those users.`:'Holiday added; bookings are blocked that day.'):'Holiday removed.');
-    }catch(error){console.error(error);showToast(error.message||'Holiday could not be saved.');}
-  }
-  document.getElementById('btnAddHoliday').onclick=()=>{
-    const date=document.getElementById('holidayDate').value,name=document.getElementById('holidayName').value.trim();
-    if(!date||!name){showToast('Enter the holiday date and name.');return;}
-    setHoliday(date,name,true).then(()=>{document.getElementById('holidayName').value='';});
-  };
-
-  // Operator controls
-  document.getElementById('btnMaintenance').onclick=async()=>{
-    const date=document.getElementById('opDate').value,slot=Number(document.getElementById('opSlot').value),instrumentId=document.getElementById('opInstrument').value;
-    if(!remoteReady||!remoteUser){showToast('Booking service is not connected. Maintenance changes cannot be saved.');return;}
-    const enabled=!Object.values(state).some(r=>r.status==='maintenance'&&r.date===date&&r.slot===slot);
-    try{
-      await adminBookingRequest('maintenance-set',{instrument_id:instrumentId,session_date:date,slot,enabled,created_by:remoteUser.id});
-      await refreshRemoteBookings();
-      showToast(enabled?'Slot marked for maintenance':'Maintenance block removed');
-    }catch(error){
-      console.error('Maintenance update failed',error);
-      showToast(error.message||'Maintenance change could not be saved.');
-    }
-  };
-  document.getElementById('opDate').value=iso(weekStart);
-  document.getElementById('btnExport').onclick=()=>{const rows=[['Booking ID','Date','Slot','Instrument','User','PI','Phone','Email','Institution','Department','User Type','Specimen','Form','Created At']];Object.values(state).filter(r=>r.status==='booked').forEach(r=>rows.push([r.id,r.date,SLOT_LABELS[r.slot],instrumentName(r.instr),r.user,r.pi,r.phone,r.email,r.institution,r.department,r.userType==='external'?'External':r.userType==='iisc'?'IISc':'',r.specimen,r.form,r.createdAt]));const csv=rows.map(row=>row.map(v=>'"'+csvSafe(v).replaceAll('"','""')+'"').join(',')).join('\n');const blob=new Blob([csv],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='EM_Facility_Bookings.csv';a.click();URL.revokeObjectURL(url);};
-
   document.getElementById('bookingServiceRetry').onclick=()=>{
     remoteRetryAttempt=0;
     if(remoteRetryTimer){clearTimeout(remoteRetryTimer);remoteRetryTimer=null;}
     void connectRemote();
   };
-  renderAll();renderOperator();setInterval(()=>{const window=bookingWindow();renderCountdown(window);const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton)bulkButton.disabled=window.active;},1000);
+  renderAll();setInterval(()=>renderCountdown(bookingWindow()),1000);
   void connectRemote();
   window.addEventListener('online',()=>{
     remoteRetryAttempt=0;
