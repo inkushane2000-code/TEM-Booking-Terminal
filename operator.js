@@ -1,0 +1,321 @@
+(function(){
+  'use strict';
+  const SUPABASE_URL='https://feyaopefxbyhglbkqsch.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY='sb_publishable_uUmsgX_dU7t2iZx8xAcv2Q_LmauaxOI';
+  // The operator signs in with their own Supabase account (profiles.role = operator/admin). The session
+  // lives in sessionStorage, so closing the tab signs out, and no booking data is cached in the browser.
+  const operatorClient=window.supabase?.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:'em-operator-auth',storage:window.sessionStorage,autoRefreshToken:true,persistSession:true}});
+  const SLOT_LABELS=['9:30 AM – 10:30 AM','10:30 AM – 11:30 AM','11:30 AM – 12:30 PM','2:00 PM – 3:00 PM','3:00 PM – 4:00 PM','4:00 PM – 5:00 PM'];
+  const WEEK_LEN=5;
+  const INSTRUMENTS=[
+    {key:'TEM',name:'Talos L120C'},{key:'ULTRA',name:'Leica UC7 Ultra Microtome'},{key:'QUANTA',name:'Quanta 200 SEM'},
+    {key:'TEDPELLA',name:'Tedpella Glow Discharging Unit'},{key:'QUORUM',name:'Quorum Glow Discharging Unit'},
+    {key:'GLASS',name:'Leica Glass Maker'},{key:'DRYER',name:'Leica Dryer'}
+  ];
+  const IDLE_LIMIT_MS=30*60*1000;
+
+  const state={};            // bookings and maintenance blocks, keyed by instrument|date|slot (memory only)
+  let holidays={};
+  let remoteUser=null,remoteReady=false;
+  let refreshTimer=null,idleTimer=null;
+
+  function pad(n){return String(n).padStart(2,'0');}
+  function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  function dateOnly(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate());}
+  function iso(d){return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;}
+  function addDays(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return dateOnly(x);}
+  // The facility runs on India Standard Time regardless of the browser's timezone.
+  const IST_OFFSET=330*60000;
+  function istToday(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).split('-').map(Number);return new Date(p[0],p[1]-1,p[2]);}
+  function istInstant(d,h,m){return new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate(),h,m)-IST_OFFSET);}
+  function upcomingMonday(d=istToday()){const today=dateOnly(d),day=today.getDay();return addDays(today,day===1?7:(8-day)%7||7);}
+  function bookingWindow(){
+    const now=new Date(),DAY=864e5,today=istToday();
+    let open=istInstant(addDays(today,-((today.getDay()+2)%7)),12,0);
+    if(now<open) open=new Date(open.getTime()-7*DAY);
+    let close=new Date(open.getTime()+47*36e5);
+    if(now<=close) return {open,close,active:true};
+    open=new Date(open.getTime()+7*DAY); close=new Date(close.getTime()+7*DAY);
+    return {open,close,active:false};
+  }
+  function bookingCycleWeek(){const today=istToday(),day=today.getDay();return addDays(today,day===0?1:1-day);}
+  function keyFor(instr,dateISO,slot){return instr+'|'+dateISO+'|'+slot;}
+  function instrumentName(k){return INSTRUMENTS.find(x=>x.key===k)?.name||k;}
+  function cleanDbError(message){return String(message||'').replace(/^[A-Z][A-Z_]+:\s*/,'');}
+  // Neutralise spreadsheet formulas (=, +, -, @) in exported text.
+  function csvSafe(v){const t=String(v??'');return /^[=+\-@\t\r]/.test(t)?"'"+t:t;}
+  function save(){}          // nothing is cached in the browser on this page
+  const weekStart=upcomingMonday();
+  const $=id=>document.getElementById(id);
+  function showToast(msg){const t=$('toast');$('toastMsg').textContent=msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),3200);}
+
+  function renderOptions(){
+    ['opInstrument','opInstrumentEdit'].forEach(id=>{$(id).innerHTML=INSTRUMENTS.map(i=>`<option value="${i.key}">${esc(i.name)}</option>`).join('');});
+    ['opSlot','opSlotEdit'].forEach(id=>{$(id).innerHTML=SLOT_LABELS.map((l,i)=>`<option value="${i}">${l}</option>`).join('');});
+  }
+
+  // Everything the console shows comes from the admin-booking function (plus read-only maintenance and holiday tables).
+  async function refreshOperatorData(){
+    const [list,maintenance,holidayRows]=await Promise.all([
+      adminBookingRequest('list'),
+      operatorClient.from('maintenance_slots').select('instrument_id,session_date,slot'),
+      operatorClient.from('holidays').select('holiday_date,name').gte('holiday_date',iso(addDays(new Date(),-14)))
+    ]);
+    Object.keys(state).forEach(k=>delete state[k]);
+    (list.bookings||[]).forEach(r=>{state[keyFor(r.instrument_id,r.session_date,r.slot)]={status:'booked',id:r.booking_code||'Booked',user:r.user_name,pi:r.pi_name,phone:r.phone,email:r.email,institution:r.institution,department:r.department,userType:r.user_category,specimen:r.specimen,instr:r.instrument_id,date:r.session_date,slot:r.slot,form:r.form_path?.split('/').pop(),formPath:r.form_path,createdAt:r.created_at,remoteId:r.id};});
+    if(!maintenance.error)(maintenance.data||[]).forEach(row=>{state[keyFor(row.instrument_id,row.session_date,row.slot)]={status:'maintenance',instr:row.instrument_id,date:row.session_date,slot:row.slot};});
+    if(!holidayRows.error)holidays=Object.fromEntries((holidayRows.data||[]).map(h=>[h.holiday_date,h.name]));
+    renderOperator();
+  }
+
+  // ---------------------------------------------------------------- sign in / sign out
+  function resetIdleTimer(){clearTimeout(idleTimer);idleTimer=setTimeout(()=>forceLogout('Signed out after 30 minutes of inactivity.'),IDLE_LIMIT_MS);}
+  function showLogin(message){
+    $('opConsole').hidden=true;$('opLogin').hidden=false;
+    $('opLoginMsg').textContent=message||'';
+    $('opLoginPassword').value='';
+    ($('opLoginEmail').value?$('opLoginPassword'):$('opLoginEmail')).focus();
+  }
+  async function showConsole(user){
+    remoteUser=user;remoteReady=true;
+    $('opUserEmail').textContent=user.email||'';
+    $('opLogin').hidden=true;$('opConsole').hidden=false;
+    await refreshOperatorData();
+    loadPiAdmin();renderHolidayAdmin();
+    clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(!document.hidden)refreshOperatorData().catch(e=>console.error('Refresh failed',e));},30000);
+    resetIdleTimer();
+  }
+  // Sign out: end the session and wipe every booking from memory and from the page.
+  function forceLogout(message){
+    clearInterval(refreshTimer);clearTimeout(idleTimer);
+    remoteUser=null;remoteReady=false;holidays={};Object.keys(state).forEach(k=>delete state[k]);
+    ['operatorBookings','piDirectoryList','holidayList','holidaySyncStatus'].forEach(id=>{const el=$(id);if(el)el.innerHTML='';});
+    ['operatorBookingModal','piModal'].forEach(id=>$(id).classList.remove('show'));
+    operatorClient?.auth.signOut();
+    showLogin(message);
+  }
+  async function signIn(event){
+    event.preventDefault();
+    const email=$('opLoginEmail').value.trim(),password=$('opLoginPassword').value,button=$('opLoginSubmit');
+    if(!email||!password)return;
+    if(!operatorClient){$('opLoginMsg').textContent='The sign-in service did not load. Please reload the page.';return;}
+    button.disabled=true;$('opLoginMsg').textContent='';
+    try{
+      const {data,error}=await operatorClient.auth.signInWithPassword({email,password});
+      if(error)throw Object.assign(new Error('Incorrect email or password.'),{status:401});
+      await adminBookingRequest('verify');   // 401 here means a valid account that is not an operator
+      await showConsole(data.user);
+    }catch(error){
+      console.error('Operator sign-in failed',error);
+      if(error.status!==401){operatorClient.auth.signOut();showLogin(error.message||'Could not sign in. Please try again.');}
+      else if(!$('opLoginMsg').textContent)showLogin(error.message);
+    }finally{button.disabled=false;}
+  }
+
+  let editingOperatorBookingKey=null;
+  function renderOperator(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const rows=Object.entries(state).filter(([,r])=>r.status==='booked').sort((a,b)=>a[1].date.localeCompare(b[1].date)||a[1].slot-b[1].slot);wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span>${r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
+  function openOperatorBooking(key=null){editingOperatorBookingKey=key;const r=key?state[key]:null;document.getElementById('operatorBookingTitle').textContent=r?'Edit Booking':'Add Booking';document.getElementById('opUser').value=r?.user||'';document.getElementById('opPi').value=r?.pi||'';document.getElementById('opEmail').value=r?.email||'';document.getElementById('opDateEdit').value=r?.date||iso(weekStart);document.getElementById('opSlotEdit').value=String(r?.slot??0);document.getElementById('opInstrumentEdit').value=r?.instr||'TEM';document.getElementById('operatorBookingModal').classList.add('show');}
+  async function adminBookingRequest(action,booking){
+    if(!operatorClient)throw new Error('Booking service is not available');
+    const {data:{session}}=await operatorClient.auth.getSession();
+    if(!session?.access_token){const error=new Error('Please sign in to the Operator Console.');error.status=401;throw error;}
+    const response=await fetch(SUPABASE_URL+'/functions/v1/admin-booking',{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        apikey:SUPABASE_PUBLISHABLE_KEY,
+        Authorization:`Bearer ${session.access_token}`
+      },
+      body:JSON.stringify({action,booking})
+    });
+    const result=await response.json().catch(()=>({}));
+    if(response.status===401){
+      const error=new Error('Operator access denied or expired. Please sign in again.');error.status=401;forceLogout(error.message);throw error;
+    }
+    if(!response.ok)throw new Error(result.error||`Admin booking request failed (${response.status})`);
+    return result;
+  }
+  async function downloadBookingForm(key){
+    const booking=state[key];
+    if(!booking?.remoteId||!booking.formPath){showToast('No uploaded form is available for this booking.');return;}
+    try{
+      const {signedUrl}=await adminBookingRequest('download-form',{id:booking.remoteId});
+      const link=document.createElement('a');
+      link.href=signedUrl;
+      link.rel='noopener';
+      link.hidden=true;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }catch(error){
+      console.error('Booking form download failed',error);
+      showToast(error.message||'Booking form could not be downloaded.');
+    }
+  }
+  async function downloadBookingFormsZip(){
+    const button=document.getElementById('btnBulkExportForms');
+    if(bookingWindow().active){showToast('Bulk form download is available after the booking window closes Sunday at 11:00 AM.');return;}
+    if(typeof window.JSZip!=='function'){showToast('ZIP support did not load. Refresh the page and try again.');return;}
+    button.disabled=true;
+    button.textContent='Preparing ZIP…';
+    try{
+      const startDate=bookingCycleWeek(),endDate=addDays(startDate,WEEK_LEN-1);
+      const {files}=await adminBookingRequest('bulk-download-forms',{start_date:iso(startDate),end_date:iso(endDate)});
+      if(!files.length){showToast('No uploaded booking forms were found for this booking week.');return;}
+      const zip=new window.JSZip();
+      for(const file of files){
+        const response=await fetch(file.signedUrl);
+        if(!response.ok)throw new Error(`Could not download ${file.userName}'s form (${response.status})`);
+        const safeName=file.userName.replace(/[<>:"/\\|?*\x00-\x1F]/g,'_').trim()||'User';
+        const safeCode=file.bookingCode.replace(/[^a-zA-Z0-9_-]/g,'_');
+        const originalName=file.originalName.replace(/[<>:"/\\|?*\x00-\x1F]/g,'_').split('/').pop()||'booking-form';
+        zip.file(`${safeName}_${safeCode}_${file.sessionDate}_${originalName}`,await response.arrayBuffer());
+      }
+      const blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+      const link=document.createElement('a');
+      const downloadUrl=URL.createObjectURL(blob);
+      link.href=downloadUrl;
+      link.download=`EM_Facility_Booking_Forms_${iso(bookingCycleWeek())}.zip`;
+      link.hidden=true;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(downloadUrl),1000);
+      showToast(`${files.length} booking form${files.length===1?'':'s'} downloaded as ZIP.`);
+    }catch(error){
+      console.error('Bulk booking form download failed',error);
+      showToast(error.message||'Booking forms could not be downloaded.');
+    }finally{
+      button.textContent='Download Booking Forms (ZIP)';
+      renderOperator();
+    }
+  }
+  async function saveOperatorBooking(){const date=document.getElementById('opDateEdit').value,slot=Number(document.getElementById('opSlotEdit').value),instr=document.getElementById('opInstrumentEdit').value;if(!remoteUser){showToast('Remote session is not ready. Please reload and try again.');return;}if(!date||!document.getElementById('opUser').value.trim()||!document.getElementById('opPi').value.trim()||!document.getElementById('opEmail').value.trim()){showToast('Complete the booking details first.');return;}const key=keyFor(instr,date,slot),existing=state[key];if(existing?.status==='booked'&&key!==editingOperatorBookingKey){showToast('That instrument slot is already booked.');return;}const old=editingOperatorBookingKey?state[editingOperatorBookingKey]:null;const booking={id:old?.remoteId,user_id:remoteUser.id,instrument_id:instr,session_date:date,slot,user_name:document.getElementById('opUser').value.trim(),pi_name:document.getElementById('opPi').value.trim(),email:document.getElementById('opEmail').value.trim(),phone:old?.phone||'',institution:old?.institution||'',specimen:old?.specimen||'Operator booking'};try{const remote=await adminBookingRequest('upsert',booking);state[key]={status:'booked',id:remote.booking_code||old?.id||'Admin booking',remoteId:remote.id,user:booking.user_name,pi:booking.pi_name,email:booking.email,phone:booking.phone,institution:booking.institution,specimen:booking.specimen,instr,date,slot,form:'Operator entry',createdAt:remote.created_at||new Date().toISOString()};if(editingOperatorBookingKey&&editingOperatorBookingKey!==key)delete state[editingOperatorBookingKey];save();document.getElementById('operatorBookingModal').classList.remove('show');renderOperator();showToast('Admin booking saved remotely.');}catch(error){console.error(error);showToast(cleanDbError(error.message)||'Remote booking could not be saved.');}}
+  async function deleteOperatorBooking(key){const r=state[key];if(!r||!confirm(`Delete booking ${r.id}?`))return;try{if(r.remoteId)await adminBookingRequest('delete',{id:r.remoteId});delete state[key];save();renderOperator();showToast('Booking deleted.');}catch(error){console.error(error);showToast('Remote booking could not be deleted.');}}
+  // Operator: PI directory
+  let piAdminList=[],editingPiId=null;
+  async function loadPiAdmin(){
+    const wrap=document.getElementById('piDirectoryList');if(!wrap)return;
+    try{
+      const {pis}=await adminBookingRequest('pi-list');
+      piAdminList=pis||[];
+      const order=[...piAdminList].sort((a,b)=>(a.status==='new'?0:1)-(b.status==='new'?0:1)||a.name.localeCompare(b.name));
+      wrap.innerHTML=order.length?order.map(pi=>`<div class="pi-row${pi.status==='new'?' is-new':''}"><div><b>${esc(pi.name)}</b>${pi.status==='new'?' <span class="pi-new">New</span>':''}<div class="pi-aliases">${pi.aliases.length?'Also: '+pi.aliases.map(esc).join(', '):''}</div></div><span class="pi-count">${pi.bookings} booking${pi.bookings===1?'':'s'}</span><button class="btn btn-secondary pi-edit" type="button" data-id="${esc(pi.id)}">${pi.status==='new'?'Review':'Edit'}</button></div>`).join(''):'<div class="empty-state">No PIs yet.</div>';
+      wrap.querySelectorAll('.pi-edit').forEach(b=>b.onclick=()=>openPiModal(b.dataset.id));
+    }catch(error){
+      console.error('PI directory failed',error);
+      wrap.innerHTML=`<div class="empty-state">${esc(error.message||'Could not load the PI directory.')}</div>`;
+    }
+  }
+  function openPiModal(id=null){
+    editingPiId=id;const pi=piAdminList.find(p=>p.id===id);
+    document.getElementById('piModalTitle').textContent=pi?(pi.status==='new'?'Review new PI':'Edit PI'):'Add PI';
+    document.getElementById('piNameEdit').value=pi?.name||'';
+    document.getElementById('piAliasesEdit').value=(pi?.aliases||[]).join(', ');
+    document.getElementById('piMergeField').hidden=!pi;
+    document.getElementById('piMergeTarget').innerHTML=piAdminList.filter(p=>p.id!==id).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+    document.getElementById('piModal').classList.add('show');
+    document.getElementById('piNameEdit').focus();
+  }
+  async function afterPiChange(message){
+    document.getElementById('piModal').classList.remove('show');
+    await loadPiAdmin();
+    refreshOperatorData().catch(error=>console.error(error));
+    showToast(message);
+  }
+  document.getElementById('btnAddPi').onclick=()=>openPiModal();
+  document.getElementById('piCancel').onclick=()=>document.getElementById('piModal').classList.remove('show');
+  document.getElementById('piSave').onclick=async()=>{
+    const name=document.getElementById('piNameEdit').value.trim();
+    if(!name){showToast('Enter the PI name.');return;}
+    const aliases=document.getElementById('piAliasesEdit').value.split(/[,\n]/).map(a=>a.trim()).filter(Boolean);
+    try{await adminBookingRequest('pi-save',{id:editingPiId,name,aliases});await afterPiChange('PI saved.');}
+    catch(error){console.error(error);showToast(error.message||'PI could not be saved.');}
+  };
+  document.getElementById('piMergeBtn').onclick=async()=>{
+    const from=piAdminList.find(p=>p.id===editingPiId),to=piAdminList.find(p=>p.id===document.getElementById('piMergeTarget').value);
+    if(!from||!to)return;
+    if(!confirm(`Merge “${from.name}” into “${to.name}”? Its ${from.bookings} booking(s) and spellings move to ${to.name}.`))return;
+    try{await adminBookingRequest('pi-merge',{from:from.id,to:to.id});await afterPiChange(`Merged into ${to.name}.`);}
+    catch(error){console.error(error);showToast(error.message||'PIs could not be merged.');}
+  };
+
+  // Operator: holidays
+  async function renderHolidayAdmin(){
+    const wrap=document.getElementById('holidayList');if(!wrap)return;
+    const today=iso(new Date()),upcoming=Object.entries(holidays).filter(([d])=>d>=today).sort();
+    wrap.innerHTML=upcoming.length?upcoming.map(([d,name])=>`<div class="holiday-row"><span class="mono">${esc(new Date(d+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'short',year:'numeric'}))}</span><span>${esc(name)}</span><button class="btn btn-secondary holiday-remove" type="button" data-date="${esc(d)}">Remove</button></div>`).join(''):'<div class="empty-state">No upcoming holidays loaded. Use “Check IISc now” or add them here.</div>';
+    wrap.querySelectorAll('.holiday-remove').forEach(b=>b.onclick=()=>setHoliday(b.dataset.date,null,false));
+    loadHolidaySync();
+  }
+  const SYNC_LABEL={ok:'Loaded',unchanged:'Loaded',not_published:'Not published yet',needs_review:'Needs your review',failed:'Check failed'};
+  function renderHolidaySync(log){
+    const box=document.getElementById('holidaySyncStatus');if(!box)return;
+    const year=new Date().getFullYear(),rows=[year,year+1].map(y=>log.find(r=>r.year===y)||{year:y,status:'not_published',message:y===year?'Not checked yet.':`IISc has not published the ${y} list yet.`});
+    const fmt=t=>t?new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'never';
+    // From mid-December, a missing next-year list means January bookings are not holiday-protected.
+    const late=new Date().getMonth()===11&&new Date().getDate()>=15;
+    box.innerHTML=rows.map(r=>{
+      const warn=r.status==='needs_review'||r.status==='failed'||(r.year===year&&r.status!=='ok')||(r.year===year+1&&late&&r.status!=='ok');
+      return `<div class="sync-row${warn?' is-warn':''}"><b>${r.year}</b> <span class="sync-badge sync-${esc(r.status)}">${esc(SYNC_LABEL[r.status]||r.status)}</span> <span class="sync-msg">${esc(r.message)}${r.pdf_url?` <a href="${esc(r.pdf_url)}" target="_blank" rel="noopener">PDF</a>`:''}</span></div>`;
+    }).join('')+`<div class="sync-when">Last checked ${esc(fmt(rows.map(r=>r.checked_at).filter(Boolean).sort().pop()))} · checks twice a day (07:00 and 19:00)</div>`;
+  }
+  async function loadHolidaySync(){
+    try{const {log}=await adminBookingRequest('holiday-sync-status');renderHolidaySync(log||[]);}
+    catch(error){const box=document.getElementById('holidaySyncStatus');if(box)box.textContent='Sync status unavailable: '+(error.message||error);}
+  }
+  document.getElementById('btnSyncHolidays').onclick=async(e)=>{
+    const btn=e.currentTarget;btn.disabled=true;btn.textContent='Checking…';
+    try{
+      const {reports}=await adminBookingRequest('holiday-sync');
+      await refreshOperatorData();renderHolidayAdmin();
+      const bad=(reports||[]).find(r=>r.status==='needs_review'||r.status==='failed');
+      showToast(bad?bad.message:(reports||[]).map(r=>r.message).join(' '));
+    }catch(error){console.error(error);showToast(error.message||'IISc check failed.');}
+    finally{btn.disabled=false;btn.textContent='Check IISc now';}
+  };
+  async function setHoliday(date,name,enabled){
+    if(!enabled&&!confirm(`Remove the holiday on ${date}? Students will be able to book that day, and the daily IISc check will not add it back.`))return;
+    try{
+      const result=await adminBookingRequest('holiday-set',{holiday_date:date,name,enabled});
+      await refreshOperatorData();renderHolidayAdmin();
+      showToast(enabled?(result.existingBookings?`Holiday added. ${result.existingBookings} existing booking(s) on that day were kept — contact those users.`:'Holiday added; bookings are blocked that day.'):'Holiday removed.');
+    }catch(error){console.error(error);showToast(error.message||'Holiday could not be saved.');}
+  }
+  document.getElementById('btnAddHoliday').onclick=()=>{
+    const date=document.getElementById('holidayDate').value,name=document.getElementById('holidayName').value.trim();
+    if(!date||!name){showToast('Enter the holiday date and name.');return;}
+    setHoliday(date,name,true).then(()=>{document.getElementById('holidayName').value='';});
+  };
+
+  // Operator controls
+  document.getElementById('btnMaintenance').onclick=async()=>{
+    const date=document.getElementById('opDate').value,slot=Number(document.getElementById('opSlot').value),instrumentId=document.getElementById('opInstrument').value;
+    if(!remoteReady||!remoteUser){showToast('Booking service is not connected. Maintenance changes cannot be saved.');return;}
+    const enabled=!Object.values(state).some(r=>r.status==='maintenance'&&r.date===date&&r.slot===slot);
+    try{
+      await adminBookingRequest('maintenance-set',{instrument_id:instrumentId,session_date:date,slot,enabled,created_by:remoteUser.id});
+      await refreshOperatorData();
+      showToast(enabled?'Slot marked for maintenance':'Maintenance block removed');
+    }catch(error){
+      console.error('Maintenance update failed',error);
+      showToast(error.message||'Maintenance change could not be saved.');
+    }
+  };
+  document.getElementById('opDate').value=iso(weekStart);
+  document.getElementById('btnExport').onclick=()=>{const rows=[['Booking ID','Date','Slot','Instrument','User','PI','Phone','Email','Institution','Department','User Type','Specimen','Form','Created At']];Object.values(state).filter(r=>r.status==='booked').forEach(r=>rows.push([r.id,r.date,SLOT_LABELS[r.slot],instrumentName(r.instr),r.user,r.pi,r.phone,r.email,r.institution,r.department,r.userType==='external'?'External':r.userType==='iisc'?'IISc':'',r.specimen,r.form,r.createdAt]));const csv=rows.map(row=>row.map(v=>'"'+csvSafe(v).replaceAll('"','""')+'"').join(',')).join('\n');const blob=new Blob([csv],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='EM_Facility_Bookings.csv';a.click();URL.revokeObjectURL(url);};
+  // ---------------------------------------------------------------- start
+  renderOptions();
+  $('opLoginForm').addEventListener('submit',signIn);
+  $('opLogout').addEventListener('click',()=>forceLogout('You have signed out.'));
+  ['click','keydown','pointerdown'].forEach(ev=>document.addEventListener(ev,()=>{if(remoteReady)resetIdleTimer();},{passive:true}));
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal-overlay.show').forEach(m=>m.classList.remove('show'));});
+  document.querySelectorAll('.modal-overlay .modal-box').forEach(box=>{box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');});
+  (async()=>{
+    if(!operatorClient){showLogin('The sign-in service did not load. Please reload the page.');return;}
+    const {data:{session}}=await operatorClient.auth.getSession();
+    if(!session){showLogin();return;}
+    try{await adminBookingRequest('verify');await showConsole(session.user);}
+    catch(error){console.error(error);showLogin(error.status===401?'Please sign in again.':'Could not reach the booking service.');}
+  })();
+})();
