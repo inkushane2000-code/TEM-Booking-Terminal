@@ -33,6 +33,7 @@ Deno.serve(async (request) => {
   // Operators sign in with their own Supabase account (profiles.role = operator/admin).
   // The shared ADMIN_PASSWORD only works while ALLOW_LEGACY_PASSWORD=true, as a temporary bridge.
   let authorized = false;
+  let actorId: string | null = null;
   const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (token) {
     const { data } = await admin.auth.getUser(token);
@@ -40,6 +41,7 @@ Deno.serve(async (request) => {
     if (user && !user.is_anonymous) {
       const { data: profile } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
       authorized = profile?.role === "operator" || profile?.role === "admin";
+      if (authorized) actorId = user.id;
     }
   }
   if (!authorized && Deno.env.get("ALLOW_LEGACY_PASSWORD") === "true") {
@@ -117,6 +119,45 @@ Deno.serve(async (request) => {
     }
     const removed = await admin.from("pis").delete().eq("id", from);
     if (removed.error) return json({ error: removed.error.message }, 400);
+    return json({ ok: true });
+  }
+  if (action === "announcement-list") {
+    const { data, error } = await admin.from("announcements").select("*").order("created_at", { ascending: false }).limit(200);
+    if (error) return json({ error: error.message }, 400);
+    return json({ announcements: data || [] });
+  }
+  if (action === "announcement-save") {
+    const message = typeof booking?.message === "string" ? booking.message.trim().replace(/\s+/g, " ") : "";
+    if (message.length < 1 || message.length > 300) return json({ error: "The message must be 1 to 300 characters" }, 400);
+    const category = ["general", "workshop", "maintenance", "important"].includes(booking?.category) ? booking.category : "general";
+    let linkUrl: string | null = null;
+    if (typeof booking?.link_url === "string" && booking.link_url.trim()) {
+      try {
+        const url = new URL(booking.link_url.trim());
+        if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("protocol");
+        linkUrl = url.toString();
+      } catch {
+        return json({ error: "The link must be a full http(s) address" }, 400);
+      }
+    }
+    // "Show until" is a calendar date; the announcement stays up through the end of that day in India time.
+    let expiresAt: string | null = null;
+    if (booking?.expires_on) {
+      if (!parseISODate(booking.expires_on)) return json({ error: "Enter a valid 'show until' date" }, 400);
+      expiresAt = `${booking.expires_on}T23:59:59+05:30`;
+    }
+    const row = { message, category, link_url: linkUrl, expires_at: expiresAt, active: booking?.active !== false };
+    const query = typeof booking?.id === "string"
+      ? admin.from("announcements").update(row).eq("id", booking.id).select("id").single()
+      : admin.from("announcements").insert({ ...row, created_by: actorId }).select("id").single();
+    const { data, error } = await query;
+    if (error) return json({ error: error.message }, 400);
+    return json({ ok: true, id: data.id });
+  }
+  if (action === "announcement-delete") {
+    if (typeof booking?.id !== "string") return json({ error: "Announcement ID is required" }, 400);
+    const { error } = await admin.from("announcements").delete().eq("id", booking.id);
+    if (error) return json({ error: error.message }, 400);
     return json({ ok: true });
   }
   if (action === "holiday-set") {

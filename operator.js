@@ -90,7 +90,7 @@
     const booked=Object.values(state).filter(r=>r.status==='booked').length;
     setCount('navCountBookings',booked);setCount('navCountUsers',renderUsers()||0);
   }
-  const TABS=['bookings','users','slots','holidays','pis'];
+  const TABS=['bookings','users','slots','holidays','pis','notices'];
   function showTab(name,push=true){
     if(!TABS.includes(name))name='bookings';
     TABS.forEach(t=>{
@@ -101,7 +101,62 @@
     if(push&&location.hash!=='#'+name)history.replaceState(null,'','#'+name);
     if(name==='holidays')renderHolidayAdmin();
     if(name==='pis')loadPiAdmin();
+    if(name==='notices')loadNotices();
     window.scrollTo(0,0);
+  }
+
+  // ---------------------------------------------------------------- notifications (ticker on the booking site)
+  const NOTICE_TYPES={general:'General',workshop:'Workshop',maintenance:'Maintenance',important:'Important'};
+  let notices=[];
+  function noticeStatus(n){
+    if(!n.active)return ['Hidden','is-hidden'];
+    if(n.expires_at&&new Date(n.expires_at)<=new Date())return ['Expired','is-expired'];
+    if(n.starts_at&&new Date(n.starts_at)>new Date())return ['Scheduled','is-scheduled'];
+    return ['Live','is-live'];
+  }
+  function safeHttpUrl(v){try{const u=new URL(String(v||'').trim());return u.protocol==='https:'||u.protocol==='http:'?u.toString():'';}catch{return '';}}
+  function renderNoticePreview(){
+    const el=$('noticePreview'),msg=$('noticeMessage').value.trim(),type=$('noticeCategory').value;
+    $('noticeCount').textContent=$('noticeMessage').value.length;
+    el.innerHTML=msg?`<span class="notice-tag notice-${esc(type)}">${esc(NOTICE_TYPES[type])}</span>${esc(msg)}`:'<span class="op-notice-empty">Your message appears here as it will on the site.</span>';
+  }
+  function renderNotices(){
+    const wrap=$('noticeList');
+    wrap.innerHTML=notices.length?notices.map(n=>{const [label,cls]=noticeStatus(n);return `<div class="notice-admin-row"><div class="notice-admin-main"><span class="notice-tag notice-${esc(n.category)}">${esc(NOTICE_TYPES[n.category]||'General')}</span><span class="notice-admin-text">${esc(n.message)}</span><div class="notice-admin-meta"><span class="notice-status ${cls}">${label}</span>${n.expires_at?` · until ${esc(new Date(n.expires_at).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}))}`:''}${n.link_url?' · has link':''}</div></div><div class="notice-admin-actions"><button class="btn btn-secondary" type="button" data-notice-toggle="${esc(n.id)}">${n.active?'Hide':'Show'}</button><button class="btn btn-secondary" type="button" data-notice-delete="${esc(n.id)}">Delete</button></div></div>`;}).join(''):'<div class="empty-state">No notifications yet. Publish one above and it will scroll across the booking site.</div>';
+    wrap.querySelectorAll('[data-notice-toggle]').forEach(b=>b.onclick=()=>toggleNotice(b.dataset.noticeToggle));
+    wrap.querySelectorAll('[data-notice-delete]').forEach(b=>b.onclick=()=>deleteNotice(b.dataset.noticeDelete));
+  }
+  async function loadNotices(){
+    const wrap=$('noticeList');
+    try{const {announcements}=await adminBookingRequest('announcement-list');notices=announcements||[];renderNotices();}
+    catch(error){
+      console.error('Notifications failed to load',error);
+      const missing=/announcements/i.test(error.message||'');
+      wrap.innerHTML=`<div class="empty-state">${esc(missing?'The notifications table is not set up yet. Run supabase/announcements.sql in the Supabase SQL Editor.':(error.message||'Could not load notifications.'))}</div>`;
+    }
+  }
+  function noticeBody(n,over={}){return {id:n.id,message:n.message,category:n.category,link_url:n.link_url||'',expires_on:n.expires_at?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(n.expires_at)):'',active:n.active,...over};}
+  async function toggleNotice(id){
+    const n=notices.find(x=>x.id===id);if(!n)return;
+    try{await adminBookingRequest('announcement-save',noticeBody(n,{active:!n.active}));await loadNotices();showToast(n.active?'Notification hidden.':'Notification is live again.');}
+    catch(error){console.error(error);showToast(error.message||'Could not update the notification.');}
+  }
+  async function deleteNotice(id){
+    const n=notices.find(x=>x.id===id);if(!n||!confirm('Delete this notification? It will disappear from the booking site.'))return;
+    try{await adminBookingRequest('announcement-delete',{id});await loadNotices();showToast('Notification deleted.');}
+    catch(error){console.error(error);showToast(error.message||'Could not delete the notification.');}
+  }
+  async function publishNotice(){
+    const message=$('noticeMessage').value.trim(),link=$('noticeLink').value.trim(),btn=$('noticePublish');
+    if(!message){showToast('Write the message first.');$('noticeMessage').focus();return;}
+    if(link&&!safeHttpUrl(link)){showToast('The link must be a full address starting with https://');$('noticeLink').focus();return;}
+    btn.disabled=true;
+    try{
+      await adminBookingRequest('announcement-save',{message,category:$('noticeCategory').value,link_url:link,expires_on:$('noticeExpires').value||null,active:true});
+      $('noticeMessage').value='';$('noticeLink').value='';$('noticeExpires').value='';$('noticeCategory').value='general';renderNoticePreview();
+      await loadNotices();showToast('Published. It now scrolls across the booking site.');
+    }catch(error){console.error(error);showToast(error.message||'Could not publish the notification.');}
+    finally{btn.disabled=false;}
   }
 
   // ---------------------------------------------------------------- sign in / sign out
@@ -127,7 +182,7 @@
   function forceLogout(message){
     clearInterval(refreshTimer);clearTimeout(idleTimer);
     remoteUser=null;remoteReady=false;holidays={};Object.keys(state).forEach(k=>delete state[k]);
-    ['operatorBookings','userList','piDirectoryList','holidayList','holidaySyncStatus'].forEach(id=>{const el=$(id);if(el)el.innerHTML='';});
+    ['operatorBookings','userList','piDirectoryList','holidayList','holidaySyncStatus','noticeList'].forEach(id=>{const el=$(id);if(el)el.innerHTML='';});
     ['operatorBookingModal','piModal'].forEach(id=>$(id).classList.remove('show'));
     operatorClient?.auth.signOut();
     showLogin(message);
@@ -354,6 +409,9 @@
   });
   window.addEventListener('hashchange',()=>{if(remoteReady)showTab(location.hash.slice(1),false);});
   $('userSearch').addEventListener('input',renderUsers);
+  ['noticeMessage','noticeCategory'].forEach(id=>$(id).addEventListener('input',renderNoticePreview));
+  $('noticePublish').addEventListener('click',publishNotice);
+  renderNoticePreview();
   ['click','keydown','pointerdown'].forEach(ev=>document.addEventListener(ev,()=>{if(remoteReady)resetIdleTimer();},{passive:true}));
   document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal-overlay.show').forEach(m=>m.classList.remove('show'));});
   document.querySelectorAll('.modal-overlay .modal-box').forEach(box=>{box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');});

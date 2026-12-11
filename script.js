@@ -160,6 +160,33 @@
     if(remoteChannel)await supabaseClient.removeChannel(remoteChannel);
     subscribeToRemoteBookings();
   }
+  // ---- Announcements ticker (published from the Operator Console) ----
+  const NOTICE_TYPES={general:'General',workshop:'Workshop',maintenance:'Maintenance',important:'Important'};
+  let noticeKey='';
+  function safeHttpUrl(v){try{const u=new URL(String(v||'').trim());return u.protocol==='https:'||u.protocol==='http:'?u.toString():'';}catch{return '';}}
+  function noticeItemHtml(n){
+    const cat=NOTICE_TYPES[n.category]?n.category:'general',link=safeHttpUrl(n.link_url),text=esc(n.message);
+    return `<span class="notice-item"><span class="notice-tag notice-${cat}">${NOTICE_TYPES[cat]}</span>${link?`<a href="${esc(link)}" target="_blank" rel="noopener">${text}</a>`:text}</span>`;
+  }
+  async function loadAnnouncements(){
+    const bar=document.getElementById('noticeBar'),track=document.getElementById('noticeTrack');
+    if(!bar||!supabaseClient||!remoteReady)return;
+    const {data,error}=await supabaseClient.from('announcements').select('message,category,link_url').order('created_at',{ascending:false}).limit(12);
+    if(error||!data?.length){bar.hidden=true;noticeKey='';track.innerHTML='';return;}
+    const key=JSON.stringify(data);
+    if(key===noticeKey)return;   // unchanged: keep the animation running
+    noticeKey=key;
+    const run=data.map(noticeItemHtml).join('<span class="notice-sep" aria-hidden="true">◆</span>')+'<span class="notice-sep" aria-hidden="true">◆</span>';
+    track.innerHTML=`<div class="notice-run">${run}</div><div class="notice-run" aria-hidden="true">${run}</div>`;
+    track.lastElementChild.querySelectorAll('a').forEach(a=>a.tabIndex=-1);
+    bar.hidden=false;
+    requestAnimationFrame(()=>{
+      track.style.setProperty('--run-min',document.getElementById('noticeViewport').clientWidth+'px');
+      requestAnimationFrame(()=>track.style.setProperty('--notice-dur',Math.max(14,track.firstElementChild.getBoundingClientRect().width/70)+'s'));
+    });
+  }
+  const noticePause=document.getElementById('noticePause');
+  noticePause.onclick=()=>{const bar=document.getElementById('noticeBar'),paused=bar.classList.toggle('paused');noticePause.textContent=paused?'▶':'❚❚';noticePause.setAttribute('aria-pressed',String(paused));noticePause.setAttribute('aria-label',paused?'Resume scrolling notifications':'Pause scrolling notifications');};
   function setBookingServiceStatus(message,state){
     const status=document.getElementById('bookingServiceStatus');
     status.textContent=message;
@@ -201,7 +228,7 @@
         remoteRetryAttempt=0;
         if(remoteRetryTimer){clearTimeout(remoteRetryTimer);remoteRetryTimer=null;}
         setBookingServiceStatus('Booking service connected. Your booking will be saved securely.','connected');
-        loadPiDirectory();lookupPi();
+        loadPiDirectory();lookupPi();loadAnnouncements().catch(e=>console.error('Announcements failed',e));
         renderAll();
       }catch(error){
         scheduleRemoteRetry(error);
@@ -510,4 +537,5 @@
   setInterval(()=>{
     if(remoteReady)refreshRemoteBookings().catch(scheduleRemoteRetry);
   },15000);
+  setInterval(()=>{if(remoteReady)loadAnnouncements().catch(e=>console.error('Announcements failed',e));},120000);
 })();

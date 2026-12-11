@@ -929,3 +929,53 @@ button.nav-item{width:100%;text-align:left;font-family:inherit;background:transp
   .user-row{grid-template-columns:1fr 1fr;}
   .user-count{text-align:left;}
 }
+
+/* ===== Notifications: scrolling announcement strip (booking site) + admin tab ===== */
+.notice-bar{display:flex;align-items:stretch;margin:0 0 18px;border-radius:14px;overflow:hidden;background:#fff;border:1px solid rgba(113,130,255,.28);box-shadow:0 8px 22px rgba(53,74,163,.08);}
+.notice-bar[hidden]{display:none;}
+.notice-label{flex:none;display:flex;align-items:center;gap:8px;padding:0 18px;background:linear-gradient(135deg,#14246a,#2f5cf6);color:#fff;font:700 12px/1 'Inter',sans-serif;letter-spacing:.08em;text-transform:uppercase;}
+.notice-label svg{width:16px;height:16px;flex:none;}
+.notice-viewport{flex:1;min-width:0;overflow:hidden;display:flex;align-items:center;-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);}
+.notice-track{display:flex;width:max-content;animation:notice-scroll var(--notice-dur,30s) linear infinite;will-change:transform;}
+.notice-run{display:flex;align-items:center;flex:none;min-width:var(--run-min,0);white-space:nowrap;padding:11px 0;}
+.notice-item{display:inline-flex;align-items:center;gap:9px;font-size:13.5px;font-weight:500;color:#26304d;}
+.notice-item a{color:inherit;text-decoration:underline;text-decoration-color:rgba(47,92,246,.55);text-underline-offset:3px;}
+.notice-item a:hover{color:var(--blue-600);}
+.notice-sep{margin:0 24px;color:#9db0ff;font-size:9px;}
+.notice-tag{display:inline-block;padding:2px 9px;border-radius:999px;font:700 10.5px/1.5 'Inter',sans-serif;letter-spacing:.05em;text-transform:uppercase;flex:none;}
+.notice-general{background:#e8eeff;color:#2340b0;}
+.notice-workshop{background:#e1f5ea;color:#12704a;}
+.notice-maintenance{background:#fdf0da;color:#8a4f00;}
+.notice-important{background:#fde8e6;color:#b42318;}
+@keyframes notice-scroll{to{transform:translateX(-50%);}}
+.notice-bar:hover .notice-track,.notice-bar:focus-within .notice-track,.notice-bar.paused .notice-track{animation-play-state:paused;}
+.notice-pause{flex:none;width:46px;border:0;border-left:1px solid var(--line);background:#fafbff;color:#4b5566;cursor:pointer;font-size:11px;}
+.notice-pause:hover{background:#eef2ff;}
+.notice-pause:focus-visible{outline:2px solid var(--blue-600);outline-offset:-3px;}
+@media (prefers-reduced-motion:reduce){
+  .notice-track{animation:none;width:auto;}
+  .notice-run[aria-hidden="true"]{display:none;}
+  .notice-run{white-space:normal;flex-wrap:wrap;gap:6px 0;padding:11px 16px;}
+  .notice-viewport{-webkit-mask-image:none;mask-image:none;}
+  .notice-pause{display:none;}
+}
+@media (max-width:640px){.notice-label span{display:none;}.notice-label{padding:0 13px;}}
+/* Admin: Notifications tab */
+.op-card-title{margin:0 0 14px;font-size:16px;}
+.op-notice-preview{display:flex;align-items:center;gap:12px;margin:2px 0 16px;padding:11px 14px;border-radius:12px;background:#f5f7ff;border:1px dashed #c9d4fa;}
+.op-notice-previewlabel{flex:none;font:700 10.5px/1 'Inter',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#566074;}
+.op-notice-preview .notice-item{flex-wrap:wrap;}
+.op-notice-empty{color:var(--muted);font-weight:400;}
+.notice-admin-list{display:flex;flex-direction:column;}
+.notice-admin-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 2px;border-bottom:1px solid var(--line);}
+.notice-admin-row:last-child{border-bottom:0;}
+.notice-admin-main{min-width:0;font-size:13.5px;line-height:1.55;color:#26304d;}
+.notice-admin-main .notice-tag{margin-right:8px;}
+.notice-admin-meta{margin-top:4px;font-size:12px;color:var(--muted);}
+.notice-status{font-weight:700;}
+.notice-status.is-live{color:#12704a;}
+.notice-status.is-hidden,.notice-status.is-expired{color:#667085;}
+.notice-status.is-scheduled{color:#8a4f00;}
+.notice-admin-actions{display:flex;gap:8px;flex:none;}
+.notice-admin-actions .btn{width:auto;margin:0;padding:6px 14px;font-size:12.5px;}
+@media (max-width:760px){.notice-admin-row{flex-direction:column;align-items:flex-start;}}
