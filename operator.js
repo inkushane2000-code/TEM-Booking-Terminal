@@ -1,5 +1,13 @@
 (function(){
   'use strict';
+  // Decorative floating graphics in the blue section headers.
+  document.querySelectorAll('.op-head').forEach(el=>{if(!el.querySelector('.fx-ring'))el.insertAdjacentHTML('beforeend','<span class="fx-ring" aria-hidden="true"></span><span class="fx-dot d1" aria-hidden="true"></span><span class="fx-dot d2" aria-hidden="true"></span><span class="fx-dot d3" aria-hidden="true"></span>');});
+  // Light / dark theme, shared with the booking site (same saved choice).
+  (function(){const root=document.documentElement,btn=document.getElementById('themeToggle');if(!btn)return;
+    const apply=t=>{root.dataset.theme=t;btn.setAttribute('aria-label',t==='dark'?'Switch to light mode':'Switch to dark mode');btn.setAttribute('aria-pressed',String(t==='dark'));};
+    apply(root.dataset.theme==='dark'?'dark':'light');
+    btn.addEventListener('click',()=>{const t=root.dataset.theme==='dark'?'light':'dark';apply(t);try{localStorage.setItem('em-theme',t);}catch(e){}});
+  })();
   const SUPABASE_URL='https://feyaopefxbyhglbkqsch.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY='sb_publishable_uUmsgX_dU7t2iZx8xAcv2Q_LmauaxOI';
   // The operator signs in with their own Supabase account (profiles.role = operator/admin). The session

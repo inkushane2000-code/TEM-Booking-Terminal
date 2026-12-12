@@ -330,6 +330,20 @@
   })();
   // Instrument photos: fade in once loaded (a shimmer shows until then).
   document.querySelectorAll('.instrument-photo').forEach(img=>{const done=()=>img.classList.add('is-loaded');if(img.complete&&img.naturalWidth)done();else{img.addEventListener('load',done,{once:true});img.addEventListener('error',done,{once:true});}});
+  // Floating graphics in the blue headers and the dashboard hero (decorative only).
+  document.querySelectorAll('.forms-hero').forEach(el=>{if(!el.querySelector('.fx-ring'))el.insertAdjacentHTML('beforeend','<span class="fx-ring" aria-hidden="true"></span><span class="fx-dot d1" aria-hidden="true"></span><span class="fx-dot d2" aria-hidden="true"></span><span class="fx-dot d3" aria-hidden="true"></span>');});
+  document.querySelectorAll('.hero').forEach(el=>{if(!el.querySelector('.fx-orb'))el.insertAdjacentHTML('beforeend','<span class="fx-orb o1" aria-hidden="true"></span><span class="fx-orb o2" aria-hidden="true"></span>');});
+  // Scroll reveal: cards float in softly as they enter the screen.
+  (function(){if(!('IntersectionObserver' in window)||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const SEL='.instrument-card,.support-card,.guideline-card,.form-card,.booking-card,.poll-card,.steps li,.dash-panel,.stat-card';
+    const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}}),{threshold:.08,rootMargin:'0px 0px -6% 0px'});
+    const seen=new WeakSet();let n=0;
+    const watch=root=>(root.matches&&root.matches(SEL)?[root]:[]).concat([...root.querySelectorAll?root.querySelectorAll(SEL):[]]).forEach(el=>{if(seen.has(el))return;seen.add(el);el.classList.add('reveal');el.style.setProperty('--rd',((n++%4)*0.07)+'s');io.observe(el);});
+    document.documentElement.classList.add('js-reveal');
+    watch(document.body);
+    new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(nd=>{if(nd.nodeType===1)watch(nd);}))).observe(document.querySelector('main')||document.body,{childList:true,subtree:true});
+    setTimeout(()=>document.querySelectorAll('.reveal:not(.in)').forEach(el=>{const r=el.getBoundingClientRect();if(r.top<innerHeight)el.classList.add('in');}),1200);
+  })();
   // Confirmation / cancellation mails are sent by the booking-mail function; a failure never blocks the booking.
   async function mailUser(payload){try{if(!payload.ids&&!payload.id)return;if(payload.ids&&!payload.ids.length)return;await supabaseClient.functions.invoke('booking-mail',{body:payload});}catch(e){console.warn('Mail not sent',e);}}
   function scheduleRemoteRetry(error){
