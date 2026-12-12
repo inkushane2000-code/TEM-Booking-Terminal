@@ -3,7 +3,7 @@
 Every night at 03:00 IST the `retention` Edge Function:
 
 1. finds user forms whose bookings are all more than **60 days** past their session date, and uploads that no booking uses (older than 2 days);
-2. emails them to the admin (`BACKUP_EMAIL`, default the facility Gmail) as attachments, split into mails of about 5 MB, with a `backup-index.csv` listing booking codes and users;
+2. emails them to the admin (`BACKUP_EMAIL`, default the facility Gmail) as zip files of about 5 MB each (the zip holds the files and an `index.csv` with booking codes and users);
 3. only if every backup mail was accepted, deletes the files and marks those bookings' form as `expired` (the booking record stays);
 4. records the run in `retention_log`, shown in Operator Console > Mail.
 
