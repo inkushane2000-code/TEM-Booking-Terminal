@@ -1340,3 +1340,24 @@ a.nav-item{text-decoration:none;color:#aab1c8}a.nav-item:hover{color:#fff}
 .mail-dept{display:block;font-weight:400;color:#6a7288;font-size:.78rem;margin-top:2px}
 .mail-row.is-off .mail-name,.mail-row.is-off .mail-email{opacity:.55}
 @media(max-width:720px){.mail-head,.mail-row{grid-template-columns:34px 1fr!important}.mail-head span:nth-child(n+3){display:none}.mail-row .mail-email,.mail-row .su-actions{grid-column:2}}
+
+/* v65: visual polish from the audit */
+.slot-selected,.slot-selected:hover{background:var(--blue-600) !important;color:#fff !important}
+.super-pick.is-on,.super-pick.is-on:hover:not(:disabled){background:#4c2fa3;color:#fff;border-color:#4c2fa3}
+.slot-chip{font-family:inherit;font-weight:600;font-size:12.5px;line-height:1.2}
+.super-pick{font-family:inherit;font-weight:600;font-size:13px;line-height:1}
+.mail-tools .btn,.mail-tools .op-select{width:auto !important}
+.mail-row.is-off .mail-name,.mail-row.is-off .mail-email{opacity:1}
+.su-form .field{margin:0}
+.toast{width:max-content;max-width:calc(100vw - 32px);text-align:left}
+.modal-box{max-height:calc(100vh - 40px);overflow:auto}
+.sidebar{overflow-y:auto}
+@media(min-width:981px){.hero{min-height:300px}}
+@media(min-width:1101px){.book-panel{max-height:calc(100vh - 36px);overflow:auto}}
+@media(max-width:760px){.toast{bottom:88px}}
+@media(max-width:600px){
+  input,select,textarea,.field select,.field input{font-size:16px !important}
+  .reg-window .rw-countdown{grid-template-columns:repeat(3,56px)}
+  .rw-countdown span{font-size:9px;letter-spacing:.02em}
+}
+@media(hover:none){.slot:hover,.stat-card:hover,.form-card:hover,.day-tab:hover{transform:none}}
