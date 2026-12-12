@@ -1738,3 +1738,15 @@ html[data-theme=dark] .dash-stat .ds-ico{background:color-mix(in srgb,var(--sc) 
 @keyframes navGlowUp{from{opacity:0;transform:scaleY(.2)}to{opacity:1;transform:none}}
 .sidebar .nav-item.active::after{width:13px;height:3px;margin:0 0 0 -6.5px}}
 @media(prefers-reduced-motion:reduce){.sidebar .nav-item.active::before{animation:none}}
+
+/* v82: ripple never takes layout space; glow is a narrow cone from the line */
+.sidebar .nav-item .nav-ripple{position:absolute !important;z-index:0}
+.sidebar .nav-item.active::before{
+ background:conic-gradient(from 64deg at 5px 50%,rgba(150,180,255,0) 0deg,rgba(150,180,255,.42) 26deg,rgba(150,180,255,0) 52deg);
+ -webkit-mask-image:linear-gradient(to right,#000 0,rgba(0,0,0,.55) 45%,transparent 90%);mask-image:linear-gradient(to right,#000 0,rgba(0,0,0,.55) 45%,transparent 90%);
+ transform-origin:5px 50%;animation:navGlowSide .7s var(--ease-soft) both}
+@media(max-width:980px){
+.sidebar .nav-item.active::before{
+ background:conic-gradient(from -26deg at 50% calc(100% - 4px),rgba(150,180,255,0) 0deg,rgba(150,180,255,.42) 26deg,rgba(150,180,255,0) 52deg);
+ -webkit-mask-image:linear-gradient(to top,#000 0,rgba(0,0,0,.55) 45%,transparent 90%);mask-image:linear-gradient(to top,#000 0,rgba(0,0,0,.55) 45%,transparent 90%);
+ transform-origin:50% calc(100% - 4px);animation:navGlowUp .7s var(--ease-soft) both}}
