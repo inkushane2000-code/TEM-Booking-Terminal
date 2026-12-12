@@ -7,7 +7,7 @@ Every night at 03:00 IST the `retention` Edge Function:
 3. only if every backup mail was accepted, deletes the files and marks those bookings' form as `expired` (the booking record stays);
 4. records the run in `retention_log`, shown in Operator Console > Mail.
 
-A call handles at most 2 mails (about 5 MB each, because Edge Functions have tight memory limits); the console button repeats the call until nothing is left, and the nightly schedule clears any backlog over a few nights.
+A run answers at once and works in the background: one backup mail (about 3 MB) per batch, and it starts the next batch itself until nothing is left. The nightly schedule does the same. Progress shows in the Mail tab history.
 
 ## Set up (once)
 1. Merge, then run `supabase/retention.sql` in the SQL Editor.

@@ -572,21 +572,28 @@
     const label={ok:'Done',nothing_to_do:'Nothing to delete',backup_failed:'Backup failed, nothing deleted',delete_failed:'Backup sent, delete failed'};
     wrap.innerHTML=(data||[]).length?data.map(r=>`<div class="mail-hist"><div><b>${esc(label[r.status]||r.status)}</b> <span class="mail-tag">${r.source==='manual'?'Manual':'Weekly'}</span><div class="mail-meta">${esc(new Date(r.ran_at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}${r.note?' · '+esc(r.note):''}</div></div><div class="mail-meta">${r.files_deleted} deleted · ${r.backup_mails} backup mail${r.backup_mails===1?'':'s'} · ${RET_MB(r.bytes_found)}</div></div>`).join(''):'<div class="empty-state">No clean-up has run yet.</div>';
   }
+  let retPoll=null;
+  function watchRetention(){
+    clearInterval(retPoll);const started=Date.now();let idle=0,last=-1;
+    const tick=async()=>{
+      try{
+        const r=await retentionRequest('preview');loadRetentionLog();
+        $('retOut').textContent=r.found?`Running in the background: ${r.found} file${r.found===1?'':'s'} left (${RET_MB(r.bytes)}). You can leave this page.`:'Done: nothing is left to delete.';
+        idle=r.found===last?idle+1:0;last=r.found;
+        if(!r.found||idle>=8||Date.now()-started>20*60000){clearInterval(retPoll);if(r.found)$('retOut').textContent=`Paused with ${r.found} file${r.found===1?'':'s'} left; see the history below. The nightly run will continue.`;}
+      }catch(e){clearInterval(retPoll);}
+    };
+    retPoll=setInterval(tick,8000);
+  }
   async function retentionAction(kind){
     const out=$('retOut'),btn=$(kind==='run'?'retRun':'retPreview');
-    if(kind==='run'&&!confirm('Email a backup of the old forms to the admin, then delete them from storage? This cannot be undone.'))return;
-    btn.disabled=true;const label=btn.textContent;btn.textContent=kind==='run'?'Running…':'Checking…';
+    if(kind==='run'&&!confirm('Email backups of the old forms to the admin, then delete them from storage? It runs in the background and cannot be undone.'))return;
+    btn.disabled=true;const label=btn.textContent;btn.textContent=kind==='run'?'Starting…':'Checking…';
     try{
-      let r=await retentionRequest(kind);
-      if(kind==='run'){
-        // Each call handles a small batch (server limits); keep going until nothing is left.
-        let mails=r.mails||0,deleted=r.deleted||0,rounds=1;
-        while(r.remaining>0&&rounds<20){out.textContent=`Working… ${deleted} deleted so far, ${r.remaining} to go`;r=await retentionRequest('run');mails+=r.mails||0;deleted+=r.deleted||0;rounds++;}
-        r={...r,mails,deleted};
-      }
-      out.textContent=kind==='preview'?(r.found?`${r.found} file${r.found===1?'':'s'} due (${r.expired_forms} old user forms, ${r.orphan_uploads} unused uploads in the first ${r.this_run}), ${RET_MB(r.bytes)}. Forms are kept for ${r.retention_days} days after the session.`:`Nothing is due for deletion. Forms are kept for ${r.retention_days} days after the session.`):`Done: ${r.mails} backup mail${r.mails===1?'':'s'} sent, ${r.deleted} file${r.deleted===1?'':'s'} deleted.`;
-      if(kind==='run')loadRetentionLog();
-    }catch(e){out.textContent=e.message||'Request failed.';if(kind==='run')loadRetentionLog();}
+      const r=await retentionRequest(kind);
+      if(kind==='preview'){out.textContent=r.found?`${r.found} file${r.found===1?'':'s'} due (${r.expired_forms} old user forms, ${r.orphan_uploads} unused uploads), ${RET_MB(r.bytes)}. Forms are kept for ${r.retention_days} days after the session.`:`Nothing is due for deletion. Forms are kept for ${r.retention_days} days after the session.`;}
+      else{out.textContent=r.found?`Started: ${r.found} file${r.found===1?'':'s'} (${RET_MB(r.bytes)}) are being backed up by email and deleted in the background.`:'Nothing is due for deletion.';if(r.found)watchRetention();loadRetentionLog();}
+    }catch(e){out.textContent=e.message||'Request failed.';}
     finally{btn.textContent=label;btn.disabled=false;}
   }
   if($('retPreview'))$('retPreview').onclick=()=>retentionAction('preview');
