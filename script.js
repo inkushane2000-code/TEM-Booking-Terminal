@@ -89,6 +89,8 @@
   // Regular slots follow the Friday-Sunday window for the upcoming week; reserved slots are decided by effectiveStatus.
   function windowOpenFor(dateISO,slot){return RESERVED_SLOTS.includes(slot)?true:(isBookingWindowOpen()&&inTargetWeek(dateISO));}
   function fmtOpens(d){return d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',hour:'numeric',minute:'2-digit'}).replace(/\b(am|pm)\b/,m=>m.toUpperCase());}
+  // Keep Tab inside an open dialog.
+  document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const m=document.querySelector('.modal-overlay.show .modal-box');if(!m)return;const f=[...m.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled])')].filter(x=>x.offsetParent);if(!f.length)return;const a=document.activeElement;if(!m.contains(a)){e.preventDefault();f[0].focus();}else if(e.shiftKey&&a===f[0]){e.preventDefault();f[f.length-1].focus();}else if(!e.shiftKey&&a===f[f.length-1]){e.preventDefault();f[0].focus();}});
   function scheduleSuperCheck(){clearTimeout(superTimer);superTimer=setTimeout(checkSuperUser,350);}
   async function checkSuperUser(){
     const name=document.getElementById('fUserName')?.value.trim()||'',pi=document.getElementById('fPiName')?.value.trim()||'',pin=document.getElementById('fSuperPin')?.value.trim()||'',key=name.toLowerCase()+'|'+pi.toLowerCase()+'|'+pin,seq=++superSeq;

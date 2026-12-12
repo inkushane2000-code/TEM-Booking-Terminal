@@ -434,6 +434,8 @@
   };
 
 
+  // Keep Tab inside an open dialog.
+  document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const m=document.querySelector('.modal-overlay.show .modal-box');if(!m)return;const f=[...m.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled])')].filter(x=>x.offsetParent);if(!f.length)return;const a=document.activeElement;if(!m.contains(a)){e.preventDefault();f[0].focus();}else if(e.shiftKey&&a===f[0]){e.preventDefault();f[f.length-1].focus();}else if(!e.shiftKey&&a===f[f.length-1]){e.preventDefault();f[0].focus();}});
   // Operator: Mail (broadcast notifications to the mailing list through Gmail)
   let mailList=[];
   async function mailRequest(action,payload={}){
