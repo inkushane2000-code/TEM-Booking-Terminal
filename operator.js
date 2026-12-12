@@ -310,7 +310,7 @@
   }
 
   let editingOperatorBookingKey=null;
-  function renderBookingsList(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const all=Object.entries(state).filter(([,r])=>r.status==='booked'),fq=($('bkSearch')?.value||'').trim().toLowerCase(),fi=$('bkInstr')?.value||'',fr=$('bkRange')?.value||'all',fs=$('bkSort')?.value||'asc',td=iso(istToday()),wk=iso(addDays(istToday(),6));let rows=all.filter(([,r])=>(!fi||r.instr===fi)&&(!fq||[r.id,r.user,r.pi,r.email,r.institution].join(' ').toLowerCase().includes(fq))&&(fr==='all'||(fr==='upcoming'&&r.date>=td)||(fr==='today'&&r.date===td)||(fr==='week'&&r.date>=td&&r.date<=wk)||(fr==='past'&&r.date<td)));rows.sort((a,b)=>(a[1].date.localeCompare(b[1].date)||slotRank(a[1].slot)-slotRank(b[1].slot))*(fs==='desc'?-1:1));if($('bkCount'))$('bkCount').textContent=rows.length===all.length?all.length+' bookings':rows.length+' of '+all.length+' bookings';wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span><div class="op-row-actions">${r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
+  function renderBookingsList(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const all=Object.entries(state).filter(([,r])=>r.status==='booked'),fq=($('bkSearch')?.value||'').trim().toLowerCase(),fi=$('bkInstr')?.value||'',fr=$('bkRange')?.value||'all',fs=$('bkSort')?.value||'asc',td=iso(istToday()),wk=iso(addDays(istToday(),6));let rows=all.filter(([,r])=>(!fi||r.instr===fi)&&(!fq||[r.id,r.user,r.pi,r.email,r.institution].join(' ').toLowerCase().includes(fq))&&(fr==='all'||(fr==='upcoming'&&r.date>=td)||(fr==='today'&&r.date===td)||(fr==='week'&&r.date>=td&&r.date<=wk)||(fr==='past'&&r.date<td)));rows.sort((a,b)=>(a[1].date.localeCompare(b[1].date)||slotRank(a[1].slot)-slotRank(b[1].slot))*(fs==='desc'?-1:1));if($('bkCount'))$('bkCount').textContent=rows.length===all.length?all.length+' bookings':rows.length+' of '+all.length+' bookings';wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span><div class="op-row-actions">${r.formPath==='expired'?'<span class="operator-form-missing" title="Deleted automatically after the retention period; a backup was emailed to the admin">Form removed (backed up)</span>':r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
   function openOperatorBooking(key=null){editingOperatorBookingKey=key;const r=key?state[key]:null;document.getElementById('operatorBookingTitle').textContent=r?'Edit Booking':'Add Booking';document.getElementById('opUser').value=r?.user||'';document.getElementById('opPi').value=r?.pi||'';document.getElementById('opEmail').value=r?.email||'';document.getElementById('opDateEdit').value=r?.date||iso(weekStart);document.getElementById('opSlotEdit').value=String(r?.slot??0);document.getElementById('opInstrumentEdit').value=r?.instr||'TEM';document.getElementById('operatorBookingModal').classList.add('show');}
   async function adminBookingRequest(action,booking){
     if(!operatorClient)throw new Error('Booking service is not available');
@@ -502,7 +502,7 @@
       box.innerHTML=s.configured?`Ready. Mail is sent from <b>${esc(s.from)}</b>.`:'Mail is <b>not set up yet</b>. The list and composer work, but sending needs the Gmail account connected (see <code>supabase/MAIL_SETUP.md</code>).';
     }catch(e){box.className='mail-status is-warn';box.innerHTML=esc(e.message||'Could not check mail setup.');}
   }
-  function loadMail(){loadMailStatus();loadMailList();loadMailHistory();}
+  function loadMail(){loadMailStatus();loadMailList();loadMailHistory();loadRetentionLog();}
   function parseMailLines(text){
     const out=[],seen=new Set();
     for(const line of String(text||'').split(/\r?\n/)){
@@ -554,6 +554,37 @@
     await loadMailList();showToast(`${data} PI${data===1?'':'s'} with a booking ticked; everyone else unticked.`);
   };
   if($('mailTest'))$('mailTest').onclick=()=>sendMail('test');
+
+  // Operator: automatic clean-up of old forms (weekly, with an emailed backup first)
+  async function retentionRequest(action){
+    const {data:{session}}=await operatorClient.auth.getSession();if(!session)throw new Error('Please sign in again.');
+    const response=await fetch(SUPABASE_URL+'/functions/v1/retention',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({action})});
+    if(response.status===404)throw new Error('The clean-up service is not deployed yet.');
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.error||`Clean-up request failed (${response.status})`);
+    return result;
+  }
+  const RET_MB=n=>((n||0)/1048576).toFixed(1)+' MB';
+  async function loadRetentionLog(){
+    const wrap=$('retLog');if(!wrap)return;
+    const {data,error}=await operatorClient.from('retention_log').select('ran_at,source,files_found,bytes_found,backup_mails,files_deleted,status,note').order('ran_at',{ascending:false}).limit(8);
+    if(error){wrap.innerHTML='<div class="empty-state">History appears once the clean-up is set up (supabase/retention.sql).</div>';return;}
+    const label={ok:'Done',nothing_to_do:'Nothing to delete',backup_failed:'Backup failed, nothing deleted',delete_failed:'Backup sent, delete failed'};
+    wrap.innerHTML=(data||[]).length?data.map(r=>`<div class="mail-hist"><div><b>${esc(label[r.status]||r.status)}</b> <span class="mail-tag">${r.source==='manual'?'Manual':'Weekly'}</span><div class="mail-meta">${esc(new Date(r.ran_at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}${r.note?' · '+esc(r.note):''}</div></div><div class="mail-meta">${r.files_deleted} deleted · ${r.backup_mails} backup mail${r.backup_mails===1?'':'s'} · ${RET_MB(r.bytes_found)}</div></div>`).join(''):'<div class="empty-state">No clean-up has run yet.</div>';
+  }
+  async function retentionAction(kind){
+    const out=$('retOut'),btn=$(kind==='run'?'retRun':'retPreview');
+    if(kind==='run'&&!confirm('Email a backup of the old forms to the admin, then delete them from storage? This cannot be undone.'))return;
+    btn.disabled=true;const label=btn.textContent;btn.textContent=kind==='run'?'Running…':'Checking…';
+    try{
+      const r=await retentionRequest(kind);
+      out.textContent=kind==='preview'?(r.found?`${r.found} file${r.found===1?'':'s'} due (${r.expired_forms} old user forms, ${r.orphan_uploads} unused uploads in the first ${r.this_run}), ${RET_MB(r.bytes)}. Forms are kept for ${r.retention_days} days after the session.`:`Nothing is due for deletion. Forms are kept for ${r.retention_days} days after the session.`):`Done: ${r.mails} backup mail${r.mails===1?'':'s'} sent, ${r.deleted} file${r.deleted===1?'':'s'} deleted.`;
+      if(kind==='run')loadRetentionLog();
+    }catch(e){out.textContent=e.message||'Request failed.';if(kind==='run')loadRetentionLog();}
+    finally{btn.textContent=label;btn.disabled=false;}
+  }
+  if($('retPreview'))$('retPreview').onclick=()=>retentionAction('preview');
+  if($('retRun'))$('retRun').onclick=()=>retentionAction('run');
 
   // Operator: PI directory
   let piAdminList=[],editingPiId=null;
