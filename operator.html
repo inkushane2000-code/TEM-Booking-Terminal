@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
 <script>try{var t=localStorage.getItem("em-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t;}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=74">
+<link rel="stylesheet" href="styles.css?v=75">
 </head>
 <body class="op-page">
 
@@ -72,7 +72,7 @@
     </div>
 
     <section class="op-section" id="tab-dashboard" role="tabpanel" aria-labelledby="tabbtn-dashboard" hidden>
-      <div class="op-head"><div><div class="op-eyebrow">Overview</div><h2>Dashboard</h2><p>Today at a glance: sessions, what is coming up, and anything that needs your attention.</p></div><div class="op-head-actions"><button class="btn btn-primary" type="button" id="dashAdd">Add Booking</button><button class="btn btn-secondary" type="button" data-tab="slots">Block a slot</button><button class="btn btn-secondary" type="button" data-tab="notices">New notification</button></div></div>
+      <div class="op-head"><div><div class="op-eyebrow" id="dashEyebrow">Overview</div><h2 id="dashHeading">Dashboard</h2><p>Today at a glance: sessions, what is coming up, and anything that needs your attention.</p></div><div class="op-head-actions"><button class="btn btn-primary" type="button" id="dashAdd">Add Booking</button><button class="btn btn-secondary" type="button" data-tab="slots">Block a slot</button><button class="btn btn-secondary" type="button" data-tab="notices">New notification</button></div></div>
       <div class="dash-stats" id="dashStats"></div>
       <details class="dash-panel" id="dashTodayBox" open>
         <summary><span>Today&rsquo;s sessions</span><span class="dash-badge" id="dashTodayCount">0</span></summary>
@@ -259,6 +259,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=24"></script>
+<script src="operator.js?v=25"></script>
 </body>
 </html>
