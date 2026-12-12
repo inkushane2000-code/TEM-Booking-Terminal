@@ -577,7 +577,13 @@
     if(kind==='run'&&!confirm('Email a backup of the old forms to the admin, then delete them from storage? This cannot be undone.'))return;
     btn.disabled=true;const label=btn.textContent;btn.textContent=kind==='run'?'Running…':'Checking…';
     try{
-      const r=await retentionRequest(kind);
+      let r=await retentionRequest(kind);
+      if(kind==='run'){
+        // Each call handles a small batch (server limits); keep going until nothing is left.
+        let mails=r.mails||0,deleted=r.deleted||0,rounds=1;
+        while(r.remaining>0&&rounds<20){out.textContent=`Working… ${deleted} deleted so far, ${r.remaining} to go`;r=await retentionRequest('run');mails+=r.mails||0;deleted+=r.deleted||0;rounds++;}
+        r={...r,mails,deleted};
+      }
       out.textContent=kind==='preview'?(r.found?`${r.found} file${r.found===1?'':'s'} due (${r.expired_forms} old user forms, ${r.orphan_uploads} unused uploads in the first ${r.this_run}), ${RET_MB(r.bytes)}. Forms are kept for ${r.retention_days} days after the session.`:`Nothing is due for deletion. Forms are kept for ${r.retention_days} days after the session.`):`Done: ${r.mails} backup mail${r.mails===1?'':'s'} sent, ${r.deleted} file${r.deleted===1?'':'s'} deleted.`;
       if(kind==='run')loadRetentionLog();
     }catch(e){out.textContent=e.message||'Request failed.';if(kind==='run')loadRetentionLog();}

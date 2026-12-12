@@ -7,14 +7,14 @@
 // Secrets used: GMAIL_USER, GMAIL_APP_PASSWORD (as send-mail); optional BACKUP_EMAIL (default: GMAIL_USER).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
+import { zipSync } from "https://esm.sh/fflate@0.8.2";
 
 const cors = { "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-retention-secret" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const BUCKET = "signed-forms";
-const PART_BYTES = 17 * 1024 * 1024; // raw bytes per mail (Gmail's limit is 25 MB after encoding)
-const MAX_FILES_PER_RUN = 120; // the rest is picked up by the next run
-const MAX_MAILS_PER_RUN = 8;
+const PART_BYTES = 5 * 1024 * 1024; // raw bytes per mail: small, because Edge Functions have tight memory/CPU limits
+const MAX_MAILS_PER_RUN = 2; // per call; the console button calls again until nothing is left, the schedule runs daily
 
 type Row = { kind: string; path: string; size: number; uploaded: string | null; booking_codes: string | null; session_from: string | null; session_to: string | null; users: string | null };
 
@@ -58,12 +58,26 @@ const handler = async (request: Request): Promise<Response> => {
     return json({ error: "The clean-up tables are not set up yet. Run supabase/retention.sql." }, 400);
   }
   const all: Row[] = rows ?? [];
-  const batch = all.slice(0, MAX_FILES_PER_RUN);
+  // Group into mails of ~PART_BYTES, at most MAX_MAILS_PER_RUN of them per call.
+  const parts: Row[][] = [];
+  {
+    let cur: Row[] = [], size = 0;
+    for (const r of all) {
+      if (cur.length && size + (r.size || 0) > PART_BYTES) {
+        parts.push(cur); cur = []; size = 0;
+        if (parts.length >= MAX_MAILS_PER_RUN) break;
+      }
+      cur.push(r); size += r.size || 0;
+    }
+    if (cur.length && parts.length < MAX_MAILS_PER_RUN) parts.push(cur);
+  }
+  const batch = parts.flat();
   const bytes = batch.reduce((n, r) => n + (r.size || 0), 0);
   const summary = {
     retention_days: days,
     found: all.length,
     this_run: batch.length,
+    remaining: all.length - batch.length,
     bytes,
     expired_forms: batch.filter((r) => r.kind === "expired_form").length,
     orphan_uploads: batch.filter((r) => r.kind === "orphan_upload").length,
@@ -86,24 +100,18 @@ const handler = async (request: Request): Promise<Response> => {
   const fromName = (Deno.env.get("MAIL_FROM_NAME") ?? "Divisional EM Facility").replace(/["\r\n]/g, "");
 
   // ---- 1. Backup mails (nothing is deleted unless all of them are accepted) ----
-  const parts: Row[][] = [];
-  let cur: Row[] = [], size = 0;
-  for (const r of batch) {
-    if (cur.length && size + (r.size || 0) > PART_BYTES) { parts.push(cur); cur = []; size = 0; }
-    cur.push(r); size += r.size || 0;
-  }
-  if (cur.length) parts.push(cur);
-  if (parts.length > MAX_MAILS_PER_RUN) { await log("backup_failed", { note: `Needs ${parts.length} mails; limit ${MAX_MAILS_PER_RUN}` }); return json({ error: "Too much to back up in one run; it will be split on the next run." }, 400); }
-
-  const csv = ["Kind,File,Size,Uploaded,Booking codes,Session from,Session to,Users"]
-    .concat(batch.map((r) => [r.kind, fileLabel(r.path), mb(r.size || 0), r.uploaded ?? "", r.booking_codes ?? "", r.session_from ?? "", r.session_to ?? "", r.users ?? ""].map(csvCell).join(",")))
+  const csvFor = (rows: Row[]) => ["Kind,File,Size,Uploaded,Booking codes,Session from,Session to,Users"]
+    .concat(rows.map((r) => [r.kind, fileLabel(r.path), mb(r.size || 0), r.uploaded ?? "", r.booking_codes ?? "", r.session_from ?? "", r.session_to ?? "", r.users ?? ""].map(csvCell).join(",")))
     .join("\n");
+  const stamp = new Date().toISOString().slice(0, 10);
 
   const client = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPass } } });
   let mails = 0;
   try {
     for (let i = 0; i < parts.length; i++) {
-      const attachments: { filename: string; content: Uint8Array; contentType: string; encoding: "binary" }[] = [];
+      // One zip per mail: the files are PDFs/photos (already compressed), so they are stored as they are,
+      // and the zip carries its own index.csv. The zip keeps each mail to a single tidy attachment.
+      const entries: Record<string, [Uint8Array, { level: 0 | 6 }]> = {};
       const missing: string[] = [];
       let n = 0;
       for (const r of parts[i]) {
@@ -114,20 +122,18 @@ const handler = async (request: Request): Promise<Response> => {
           throw new Error(`Could not read ${fileLabel(r.path)} for the backup: ${dl.error?.message ?? "no data"}`);
         }
         n++;
-        attachments.push({
-          filename: `${String(n).padStart(2, "0")}-${(r.booking_codes ?? "unattached").split(",")[0].trim()}-${fileLabel(r.path).replace(/^[0-9a-f-]{36}-/, "")}`.slice(0, 120),
-          content: new Uint8Array(await dl.data.arrayBuffer()),
-          contentType: dl.data.type || "application/octet-stream",
-          encoding: "binary",
-        });
+        const name = `${String(n).padStart(2, "0")}-${(r.booking_codes ?? "unattached").split(",")[0].trim()}-${fileLabel(r.path).replace(/^[0-9a-f-]{36}-/, "")}`.replace(/[\\/:*?"<>|]/g, "_").slice(0, 120);
+        entries[name] = [new Uint8Array(await dl.data.arrayBuffer()), { level: 0 }];
       }
-      if (i === 0) attachments.unshift({ filename: "backup-index.csv", content: new TextEncoder().encode(csv), contentType: "text/csv", encoding: "binary" });
+      entries["index.csv"] = [new TextEncoder().encode(csvFor(parts[i])), { level: 6 }];
+      const zip = zipSync(entries);
+      const attachments = [{ filename: `em-facility-backup-${stamp}-part${i + 1}of${parts.length}.zip`, content: zip, contentType: "application/zip", encoding: "binary" as const }];
       const text =
         `Backup before automatic deletion (part ${i + 1} of ${parts.length}).\n\n` +
-        `Files in this mail: ${parts[i].length}${missing.length ? ` (${missing.length} could not be read and are not attached: ${missing.join(", ")})` : ""}\n` +
+        `Files in the zip: ${parts[i].length}${missing.length ? ` (${missing.length} could not be read and are not in the zip: ${missing.join(", ")})` : ""}\n` +
         `Run summary: ${summary.expired_forms} user forms older than ${days} days after their session, and ${summary.orphan_uploads} uploads not used by any booking; ${mb(bytes)} in total.\n` +
         `The files are deleted from storage only after every part of this backup has been sent. The booking records stay; their form shows as removed.\n` +
-        (i === 0 ? `\nThe attached backup-index.csv lists every file in this run with its booking codes and users.\n` : "");
+        `\nThe attached zip contains the files and an index.csv listing each file with its booking codes and users. To restore a form, unzip it and upload the file again.\n`;
       await client.send({
         from: `${fromName} <${gmailUser}>`, to, subject: `[EM Facility backup] forms to be deleted (${i + 1}/${parts.length})`,
         content: text, attachments,
