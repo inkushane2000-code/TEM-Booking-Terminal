@@ -322,6 +322,8 @@
     status.className='booking-service-status'+(state==='connected'?' connected':state==='error'?' error':'');
     document.getElementById('bookingServiceRetry').hidden=state!=='error';
   }
+  // Confirmation / cancellation mails are sent by the booking-mail function; a failure never blocks the booking.
+  async function mailUser(payload){try{if(!payload.ids&&!payload.id)return;if(payload.ids&&!payload.ids.length)return;await supabaseClient.functions.invoke('booking-mail',{body:payload});}catch(e){console.warn('Mail not sent',e);}}
   function scheduleRemoteRetry(error){
     remoteReady=false;
     remoteUser=null;
@@ -570,7 +572,7 @@
         if(error)throw error;
         if(!data?.length)throw new Error('This booking was made from another browser, so it can’t be cancelled here. Please contact the facility.');
       }
-      delete state[k];save();showToast('Booking cancelled; the slot is available again.');renderAll();renderBookings();
+      if(r.remoteId)mailUser({action:'cancel',id:r.remoteId});delete state[k];save();showToast('Booking cancelled; the slot is available again.');renderAll();renderBookings();
     }catch(error){
       console.error('Cancel failed',error);
       showToast(error.message||'Booking could not be cancelled. Please try again.');
@@ -605,7 +607,7 @@
     const file=fileInput.files[0];
     const btn=document.getElementById('btnBook');btn.disabled=true;btn.classList.add('is-loading');btn.setAttribute('aria-busy','true');btn.textContent='Saving booking…';
     try{
-      const remote=await createRemoteBookings(f,file),bookings=f.slots.map(slot=>{const result=remote.find(row=>row.slot===slot),id=result?.id||'EM-'+new Date().getFullYear()+'-'+Math.random().toString(36).slice(2,8).toUpperCase();state[keyFor(f.instr,f.date,slot)]={status:'booked',id,user:f.user,pi:f.pi,phone:f.phone,email:f.email,institution:f.institution,department:f.department,userType:f.userType,specimen:f.specimen,instr:f.instr,date:f.date,slot,form:file.name,formPath:result?.formPath,createdAt:result?.createdAt||new Date().toISOString(),remoteId:result?.remoteId};save();return {...f,id,slot};});resetAttachment();pendingBooking=null;renderAll();renderBookings();showConfirmation(bookings);refreshPiUsage();loadPiDirectory();
+      const remote=await createRemoteBookings(f,file),bookings=f.slots.map(slot=>{const result=remote.find(row=>row.slot===slot),id=result?.id||'EM-'+new Date().getFullYear()+'-'+Math.random().toString(36).slice(2,8).toUpperCase();state[keyFor(f.instr,f.date,slot)]={status:'booked',id,user:f.user,pi:f.pi,phone:f.phone,email:f.email,institution:f.institution,department:f.department,userType:f.userType,specimen:f.specimen,instr:f.instr,date:f.date,slot,form:file.name,formPath:result?.formPath,createdAt:result?.createdAt||new Date().toISOString(),remoteId:result?.remoteId};save();return {...f,id,slot};});resetAttachment();pendingBooking=null;renderAll();renderBookings();showConfirmation(bookings);mailUser({action:'confirm',ids:bookings.map(b=>b.remoteId).filter(Boolean)});refreshPiUsage();loadPiDirectory();
     }catch(error){
       console.error('Supabase booking failed',error);
       if(!navigator.onLine||error instanceof TypeError||Number(error?.status)>=500){
