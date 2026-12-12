@@ -1715,3 +1715,15 @@ html[data-theme=dark] .dash-stat .ds-ico{background:color-mix(in srgb,var(--sc) 
 @media(max-width:980px){
   .sidebar .nav-item.active::after{left:50%;top:auto;bottom:5px;margin:0 0 0 -3px}
 }
+
+/* v80: selected header button = soft light spread over the icon + a short line, no outlined box */
+.sidebar .nav-item,.sidebar .nav-item:hover,.sidebar .nav-item.active{border-color:transparent !important;box-shadow:none !important;outline:0}
+.sidebar .nav-item:focus-visible{outline:2px solid rgba(190,205,255,.8);outline-offset:-2px}
+.sidebar .nav-item.active::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 70% 90% at 50% 50%,rgba(150,180,255,.55) 0,rgba(120,150,255,.22) 45%,rgba(120,150,255,0) 75%);animation:navGlowIn .6s var(--ease-soft) both}
+@keyframes navGlowIn{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+.sidebar .nav-item.active>*{position:relative;z-index:1}
+.sidebar .nav-item.active::after{width:3px;height:16px;border-radius:3px;background:#dbe6ff;box-shadow:0 0 8px 1px rgba(150,180,255,.8);left:5px;top:50%;margin-top:-8px}
+@media(max-width:980px){
+  .sidebar .nav-item.active::after{width:18px;height:3px;left:50%;top:auto;bottom:4px;margin:0 0 0 -9px}
+}
+@media(prefers-reduced-motion:reduce){.sidebar .nav-item.active::before{animation:none}}
