@@ -330,6 +330,9 @@
   })();
   // Instrument photos: fade in once loaded (a shimmer shows until then).
   document.querySelectorAll('.instrument-photo').forEach(img=>{const done=()=>img.classList.add('is-loaded');if(img.complete&&img.naturalWidth)done();else{img.addEventListener('load',done,{once:true});img.addEventListener('error',done,{once:true});}});
+  // Header buttons: a soft light spreads from the centre of the button you press.
+  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.sidebar .nav-item');if(!b||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const r=document.createElement('span');r.className='nav-ripple';r.setAttribute('aria-hidden','true');b.appendChild(r);r.addEventListener('animationend',()=>r.remove(),{once:true});setTimeout(()=>r.remove(),1200);});
   // Floating graphics in the blue headers and the dashboard hero (decorative only).
   document.querySelectorAll('.forms-hero').forEach(el=>{if(!el.querySelector('.fx-ring'))el.insertAdjacentHTML('beforeend','<span class="fx-ring" aria-hidden="true"></span><span class="fx-dot d1" aria-hidden="true"></span><span class="fx-dot d2" aria-hidden="true"></span><span class="fx-dot d3" aria-hidden="true"></span>');});
   document.querySelectorAll('.hero').forEach(el=>{if(!el.querySelector('.fx-orb'))el.insertAdjacentHTML('beforeend','<span class="fx-orb o1" aria-hidden="true"></span><span class="fx-orb o2" aria-hidden="true"></span>');});

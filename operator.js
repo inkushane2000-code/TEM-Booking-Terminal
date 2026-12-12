@@ -1,5 +1,8 @@
 (function(){
   'use strict';
+  // Header buttons: a soft light spreads from the centre of the button you press.
+  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.sidebar .nav-item');if(!b||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const r=document.createElement('span');r.className='nav-ripple';r.setAttribute('aria-hidden','true');b.appendChild(r);r.addEventListener('animationend',()=>r.remove(),{once:true});setTimeout(()=>r.remove(),1200);});
   // Decorative floating graphics in the blue section headers.
   document.querySelectorAll('.op-head').forEach(el=>{if(!el.querySelector('.fx-ring'))el.insertAdjacentHTML('beforeend','<span class="fx-ring" aria-hidden="true"></span><span class="fx-dot d1" aria-hidden="true"></span><span class="fx-dot d2" aria-hidden="true"></span><span class="fx-dot d3" aria-hidden="true"></span>');});
   // Light / dark theme, shared with the booking site (same saved choice).
