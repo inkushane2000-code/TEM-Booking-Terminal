@@ -78,10 +78,10 @@ $$;
 revoke all on function public.retention_finish(text[]) from public, anon, authenticated;
 grant execute on function public.retention_finish(text[]) to service_role;
 
--- Every Sunday 03:00 IST (Saturday 21:30 UTC).
+-- Every night at 03:00 IST (21:30 UTC). Each run handles a small batch, so a busy week never overloads the function.
 select cron.schedule(
   'retention-cleanup',
-  '30 21 * * 6',
+  '30 21 * * *',
   $job$
   select net.http_post(
     url := 'https://feyaopefxbyhglbkqsch.supabase.co/functions/v1/retention',

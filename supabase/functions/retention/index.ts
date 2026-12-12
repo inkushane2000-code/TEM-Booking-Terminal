@@ -12,9 +12,8 @@ const cors = { "Access-Control-Allow-Headers": "authorization, x-client-info, ap
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const BUCKET = "signed-forms";
-const PART_BYTES = 17 * 1024 * 1024; // raw bytes per mail (Gmail's limit is 25 MB after encoding)
-const MAX_FILES_PER_RUN = 120; // the rest is picked up by the next run
-const MAX_MAILS_PER_RUN = 8;
+const PART_BYTES = 5 * 1024 * 1024; // raw bytes per mail: small, because Edge Functions have tight memory/CPU limits
+const MAX_MAILS_PER_RUN = 2; // per call; the console button calls again until nothing is left, the schedule runs daily
 
 type Row = { kind: string; path: string; size: number; uploaded: string | null; booking_codes: string | null; session_from: string | null; session_to: string | null; users: string | null };
 
@@ -58,12 +57,26 @@ const handler = async (request: Request): Promise<Response> => {
     return json({ error: "The clean-up tables are not set up yet. Run supabase/retention.sql." }, 400);
   }
   const all: Row[] = rows ?? [];
-  const batch = all.slice(0, MAX_FILES_PER_RUN);
+  // Group into mails of ~PART_BYTES, at most MAX_MAILS_PER_RUN of them per call.
+  const parts: Row[][] = [];
+  {
+    let cur: Row[] = [], size = 0;
+    for (const r of all) {
+      if (cur.length && size + (r.size || 0) > PART_BYTES) {
+        parts.push(cur); cur = []; size = 0;
+        if (parts.length >= MAX_MAILS_PER_RUN) break;
+      }
+      cur.push(r); size += r.size || 0;
+    }
+    if (cur.length && parts.length < MAX_MAILS_PER_RUN) parts.push(cur);
+  }
+  const batch = parts.flat();
   const bytes = batch.reduce((n, r) => n + (r.size || 0), 0);
   const summary = {
     retention_days: days,
     found: all.length,
     this_run: batch.length,
+    remaining: all.length - batch.length,
     bytes,
     expired_forms: batch.filter((r) => r.kind === "expired_form").length,
     orphan_uploads: batch.filter((r) => r.kind === "orphan_upload").length,
@@ -86,15 +99,6 @@ const handler = async (request: Request): Promise<Response> => {
   const fromName = (Deno.env.get("MAIL_FROM_NAME") ?? "Divisional EM Facility").replace(/["\r\n]/g, "");
 
   // ---- 1. Backup mails (nothing is deleted unless all of them are accepted) ----
-  const parts: Row[][] = [];
-  let cur: Row[] = [], size = 0;
-  for (const r of batch) {
-    if (cur.length && size + (r.size || 0) > PART_BYTES) { parts.push(cur); cur = []; size = 0; }
-    cur.push(r); size += r.size || 0;
-  }
-  if (cur.length) parts.push(cur);
-  if (parts.length > MAX_MAILS_PER_RUN) { await log("backup_failed", { note: `Needs ${parts.length} mails; limit ${MAX_MAILS_PER_RUN}` }); return json({ error: "Too much to back up in one run; it will be split on the next run." }, 400); }
-
   const csv = ["Kind,File,Size,Uploaded,Booking codes,Session from,Session to,Users"]
     .concat(batch.map((r) => [r.kind, fileLabel(r.path), mb(r.size || 0), r.uploaded ?? "", r.booking_codes ?? "", r.session_from ?? "", r.session_to ?? "", r.users ?? ""].map(csvCell).join(",")))
     .join("\n");
