@@ -60,3 +60,10 @@ then press **Send to everyone**.
 * Mail from a personal Gmail address can land in spam for some recipients; sending from your IISc Workspace address
   and asking PIs to add it to their contacts avoids this.
 * Every send is recorded under **Sent messages** in the Mail tab.
+
+## Mails to the people who book (booking-mail)
+
+- Confirmation mail right after a booking, a cancellation mail when they cancel, and a reminder at 6 PM IST the evening before the session.
+- Set up: run `supabase/user_mail.sql` once, then `supabase functions deploy booking-mail --no-verify-jwt --project-ref feyaopefxbyhglbkqsch`. It uses the same GMAIL_USER and GMAIL_APP_PASSWORD secrets; replies go to MAIL_REPLY_TO (default: the Gmail address).
+- Each booking gets each mail at most once (`confirm_mail_at`, `cancel_mail_at`, `remind_mail_at` on `bookings`). Reminders are capped at 120 mails a night.
+- Stop reminders: `select cron.unschedule('booking-reminders');`
