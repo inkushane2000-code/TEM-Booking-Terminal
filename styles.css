@@ -1678,3 +1678,25 @@ html[data-theme=dark] .dash-stat{background:linear-gradient(180deg,color-mix(in 
 html[data-theme=dark] .dash-stat .ds-label{color:#b3bddb}
 html[data-theme=dark] .dash-stat b{color:#fff}
 html[data-theme=dark] .dash-stat .ds-ico{background:color-mix(in srgb,var(--sc) 70%,#0b1022)}
+
+/* v76: the home hero gets the same deep-blue header treatment as the other pages */
+.hero{background:radial-gradient(circle at 0% 0%,rgba(95,125,255,.25),transparent 50%),linear-gradient(120deg,#0a1a50 0%,#1a3a9e 60%,#2b5bff 130%) !important;border:0 !important;color:#fff;box-shadow:0 18px 42px rgba(15,30,100,.28)}
+.hero::before{content:"";position:absolute;inset:0 0 0 20%;width:auto;height:auto;border-radius:0;right:auto;top:auto;background:url(assets/hero-cells.webp) center/cover no-repeat;filter:grayscale(1) contrast(1.15) brightness(1.1);opacity:.26;mix-blend-mode:screen;-webkit-mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.5) 45%,#000 90%);mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.5) 45%,#000 90%);z-index:0}
+.hero::after{content:"";position:absolute;left:auto;bottom:auto;right:40%;top:50%;width:130px;height:130px;margin-top:-65px;border-radius:0;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200' fill='none' stroke='%23fff' stroke-width='1.6'><ellipse cx='100' cy='100' rx='88' ry='30'/><ellipse cx='100' cy='100' rx='88' ry='30' transform='rotate(60 100 100)'/><ellipse cx='100' cy='100' rx='88' ry='30' transform='rotate(120 100 100)'/><circle cx='100' cy='100' r='9' fill='%23fff' stroke='none'/><circle cx='188' cy='100' r='5' fill='%23fff' stroke='none'/><circle cx='56' cy='176' r='5' fill='%23fff' stroke='none'/></svg>") center/contain no-repeat;opacity:.2;animation:orbitFloat 14s ease-in-out infinite;z-index:0}
+.hero .fx-ring{position:absolute;left:36%;bottom:-30px;width:110px;height:110px;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' fill='none' stroke='%23fff' stroke-width='1.2'><circle cx='60' cy='60' r='56'/><circle cx='60' cy='60' r='38'/><circle cx='60' cy='60' r='20'/><path d='M60 4v112M4 60h112'/></svg>") center/contain no-repeat;opacity:.1;animation:orbitFloat 18s ease-in-out -6s infinite reverse;pointer-events:none;z-index:0}
+.hero .fx-dot{position:absolute;width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.6);box-shadow:0 0 12px 2px rgba(150,180,255,.4);animation:dotDrift 9s ease-in-out infinite;pointer-events:none;z-index:0}
+.hero .fx-dot.d1{left:46%;top:24px}
+.hero .fx-dot.d2{left:30%;bottom:28px;animation-delay:-3s}
+.hero .fx-orb{z-index:0}
+.hero-text h1,.hero-text h1 *{color:#fff}
+.hero-text p{color:#d3dcf7}
+.hero-text b{color:#fff}
+.hero .eyebrow{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:#cfd8ff}
+.hero-badge{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:#e3e9ff}
+.hero-cta{background:#fff;color:#1a3a9e}
+.hero-art::before{background:linear-gradient(90deg,#17338f 0%,rgba(23,51,143,.55) 6%,rgba(23,51,143,.12) 22%,transparent 42%) !important}
+.hero-art::after{background:linear-gradient(180deg,rgba(15,40,120,.3),transparent 16%,transparent 80%,rgba(15,40,120,.55)),linear-gradient(90deg,transparent 70%,rgba(15,40,120,.35)) !important}
+.hero-image{filter:brightness(.92) saturate(.95);box-shadow:none}
+html[data-theme=dark] .hero{background:radial-gradient(circle at 0% 0%,rgba(95,125,255,.22),transparent 50%),linear-gradient(120deg,#0a1a50 0%,#142f86 60%,#1f43c9 130%) !important}
+html[data-theme=dark] .hero-image{filter:brightness(.85) saturate(.9)}
+@media(max-width:760px){.hero::before{inset:0 0 0 40%;opacity:.22}.hero::after,.hero .fx-ring{display:none}}

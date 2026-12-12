@@ -332,7 +332,7 @@
   document.querySelectorAll('.instrument-photo').forEach(img=>{const done=()=>img.classList.add('is-loaded');if(img.complete&&img.naturalWidth)done();else{img.addEventListener('load',done,{once:true});img.addEventListener('error',done,{once:true});}});
   // Floating graphics in the blue headers and the dashboard hero (decorative only).
   document.querySelectorAll('.forms-hero').forEach(el=>{if(!el.querySelector('.fx-ring'))el.insertAdjacentHTML('beforeend','<span class="fx-ring" aria-hidden="true"></span><span class="fx-dot d1" aria-hidden="true"></span><span class="fx-dot d2" aria-hidden="true"></span><span class="fx-dot d3" aria-hidden="true"></span>');});
-  document.querySelectorAll('.hero').forEach(el=>{if(!el.querySelector('.fx-orb'))el.insertAdjacentHTML('beforeend','<span class="fx-orb o1" aria-hidden="true"></span><span class="fx-orb o2" aria-hidden="true"></span>');});
+  document.querySelectorAll('.hero').forEach(el=>{if(!el.querySelector('.fx-orb'))el.insertAdjacentHTML('beforeend','<span class="fx-orb o1" aria-hidden="true"></span><span class="fx-orb o2" aria-hidden="true"></span><span class="fx-ring" aria-hidden="true"></span><span class="fx-dot d1" aria-hidden="true"></span><span class="fx-dot d2" aria-hidden="true"></span>');});
   // Scroll reveal: cards float in softly as they enter the screen.
   (function(){if(!('IntersectionObserver' in window)||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const SEL='.instrument-card,.support-card,.guideline-card,.form-card,.booking-card,.poll-card,.steps li,.dash-panel,.stat-card';
