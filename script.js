@@ -322,6 +322,14 @@
     status.className='booking-service-status'+(state==='connected'?' connected':state==='error'?' error':'');
     document.getElementById('bookingServiceRetry').hidden=state!=='error';
   }
+  // Light / dark theme: follows the device until the user picks one; the choice is remembered.
+  (function(){const root=document.documentElement,btn=document.getElementById('themeToggle');if(!btn)return;
+    const apply=t=>{root.dataset.theme=t;btn.setAttribute('aria-label',t==='dark'?'Switch to light mode':'Switch to dark mode');btn.setAttribute('aria-pressed',String(t==='dark'));};
+    apply(root.dataset.theme==='dark'?'dark':'light');
+    btn.addEventListener('click',()=>{const t=root.dataset.theme==='dark'?'light':'dark';apply(t);try{localStorage.setItem('em-theme',t);}catch(e){}});
+  })();
+  // Instrument photos: fade in once loaded (a shimmer shows until then).
+  document.querySelectorAll('.instrument-photo').forEach(img=>{const done=()=>img.classList.add('is-loaded');if(img.complete&&img.naturalWidth)done();else{img.addEventListener('load',done,{once:true});img.addEventListener('error',done,{once:true});}});
   // Confirmation / cancellation mails are sent by the booking-mail function; a failure never blocks the booking.
   async function mailUser(payload){try{if(!payload.ids&&!payload.id)return;if(payload.ids&&!payload.ids.length)return;await supabaseClient.functions.invoke('booking-mail',{body:payload});}catch(e){console.warn('Mail not sent',e);}}
   function scheduleRemoteRetry(error){
