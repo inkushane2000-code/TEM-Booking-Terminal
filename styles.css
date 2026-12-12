@@ -1689,3 +1689,16 @@ html[data-theme=dark] .dash-stat .ds-ico{background:color-mix(in srgb,var(--sc) 
   .sidebar::after{right:70px;top:8px;width:74px;height:74px}
 }
 @media(prefers-reduced-motion:reduce){.sidebar::after{animation:none}}
+
+/* v77: top bar — darker photo, clearer icons */
+.sidebar::before,.op-page .sidebar::before{opacity:.15 !important;filter:grayscale(1) contrast(1.1) brightness(.9)}
+.sidebar::after{opacity:.16}
+.sidebar .nav-item{color:#eef2ff !important}
+.sidebar .nav-item svg{color:#fff;stroke:currentColor;opacity:1}
+.sidebar .nav-item:not(.active){background:rgba(8,16,52,.45)}
+.sidebar .nav-item:not(.active):hover{background:rgba(255,255,255,.14)}
+.sidebar .nav-item.active{background:rgba(94,128,255,.38);color:#fff !important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+.sidebar .brand-name{color:#fff}
+.sidebar .brand-sub{color:#c4cdf0}
+.sidebar .nav-label{color:#eef2ff}
+@media(max-width:980px){.sidebar::before,.op-page .sidebar::before{opacity:.18 !important}.sidebar .nav-item{background:rgba(8,16,52,.5)}.sidebar .nav-item.active{background:rgba(94,128,255,.42)}}
