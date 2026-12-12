@@ -1727,3 +1727,14 @@ html[data-theme=dark] .dash-stat .ds-ico{background:color-mix(in srgb,var(--sc) 
   .sidebar .nav-item.active::after{width:18px;height:3px;left:50%;top:auto;bottom:4px;margin:0 0 0 -9px}
 }
 @media(prefers-reduced-motion:reduce){.sidebar .nav-item.active::before{animation:none}}
+
+/* v81: header selection - light falls from the line, no sideways movement */
+.sidebar .nav-item,.sidebar .nav-item:hover,.sidebar .nav-item:active,.sidebar .nav-item.active{transform:none !important}
+.sidebar .nav-item.active::before{background:radial-gradient(ellipse 60% 100% at 0% 50%,rgba(150,180,255,.5) 0,rgba(120,150,255,.2) 45%,rgba(120,150,255,0) 80%);transform-origin:0 50%;animation:navGlowSide .6s var(--ease-soft) both}
+@keyframes navGlowSide{from{opacity:0;transform:scaleX(.2)}to{opacity:1;transform:none}}
+.sidebar .nav-item.active::after{height:11px;margin-top:-5.5px}
+@media(max-width:980px){
+.sidebar .nav-item.active::before{background:radial-gradient(ellipse 100% 70% at 50% 100%,rgba(150,180,255,.5) 0,rgba(120,150,255,.2) 45%,rgba(120,150,255,0) 80%);transform-origin:50% 100%;animation:navGlowUp .6s var(--ease-soft) both}
+@keyframes navGlowUp{from{opacity:0;transform:scaleY(.2)}to{opacity:1;transform:none}}
+.sidebar .nav-item.active::after{width:13px;height:3px;margin:0 0 0 -6.5px}}
+@media(prefers-reduced-motion:reduce){.sidebar .nav-item.active::before{animation:none}}
