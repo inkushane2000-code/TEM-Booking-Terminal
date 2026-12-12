@@ -6,7 +6,8 @@
 // Deploy with --no-verify-jwt: this function checks the secret / operator token itself.
 // Secrets used: GMAIL_USER, GMAIL_APP_PASSWORD (as send-mail); optional BACKUP_EMAIL (default: GMAIL_USER).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
+import nodemailer from "npm:nodemailer@6.9.16";
+import { Buffer } from "node:buffer";
 import { zipSync } from "https://esm.sh/fflate@0.8.2";
 
 const cors = { "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-retention-secret" };
@@ -105,7 +106,9 @@ const handler = async (request: Request): Promise<Response> => {
     .join("\n");
   const stamp = new Date().toISOString().slice(0, 10);
 
-  const client = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPass } } });
+  // nodemailer streams attachments efficiently; the denomailer library wrote every 75-character line as a separate
+  // call, which exceeded the Edge Function CPU limit (HTTP 546) even for 5 MB.
+  const transporter = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: gmailUser, pass: gmailPass } });
   let mails = 0;
   try {
     for (let i = 0; i < parts.length; i++) {
@@ -127,16 +130,16 @@ const handler = async (request: Request): Promise<Response> => {
       }
       entries["index.csv"] = [new TextEncoder().encode(csvFor(parts[i])), { level: 6 }];
       const zip = zipSync(entries);
-      const attachments = [{ filename: `em-facility-backup-${stamp}-part${i + 1}of${parts.length}.zip`, content: zip, contentType: "application/zip", encoding: "binary" as const }];
+      const attachments = [{ filename: `em-facility-backup-${stamp}-part${i + 1}of${parts.length}.zip`, content: Buffer.from(zip), contentType: "application/zip" }];
       const text =
         `Backup before automatic deletion (part ${i + 1} of ${parts.length}).\n\n` +
         `Files in the zip: ${parts[i].length}${missing.length ? ` (${missing.length} could not be read and are not in the zip: ${missing.join(", ")})` : ""}\n` +
         `Run summary: ${summary.expired_forms} user forms older than ${days} days after their session, and ${summary.orphan_uploads} uploads not used by any booking; ${mb(bytes)} in total.\n` +
         `The files are deleted from storage only after every part of this backup has been sent. The booking records stay; their form shows as removed.\n` +
         `\nThe attached zip contains the files and an index.csv listing each file with its booking codes and users. To restore a form, unzip it and upload the file again.\n`;
-      await client.send({
-        from: `${fromName} <${gmailUser}>`, to, subject: `[EM Facility backup] forms to be deleted (${i + 1}/${parts.length})`,
-        content: text, attachments,
+      await transporter.sendMail({
+        from: `"${fromName}" <${gmailUser}>`, to, subject: `[EM Facility backup] forms to be deleted (${i + 1}/${parts.length})`,
+        text, attachments,
       });
       mails++;
     }
@@ -146,7 +149,7 @@ const handler = async (request: Request): Promise<Response> => {
     await log("backup_failed", { backup_mails: mails, note: msg.slice(0, 300) });
     return json({ error: "The backup mail could not be sent, so nothing was deleted." }, 502);
   } finally {
-    try { await client.close(); } catch { /* ignore */ }
+    try { transporter.close(); } catch { /* ignore */ }
   }
 
   // ---- 2. Delete the files, then mark the bookings ----
