@@ -1903,3 +1903,11 @@ html[data-theme=dark] *{scrollbar-color:rgba(111,144,245,.5) transparent}
 .sidebar .nav-item{min-height:46px}
 .tl{padding:10px}.tl-head,.tl-row{grid-template-columns:84px repeat(7,52px)}
 }
+
+/* v93: hero photo pans inside its frame (never leaves the border); menu marker lines up with its row */
+.hero-image{animation:heroPan 16s ease-in-out infinite alternate !important;will-change:object-position}
+@keyframes heroPan{from{object-position:42% 18%}to{object-position:58% 18%}}
+@media(max-width:980px){
+.sidebar.expanded .nav-item.active::after{width:3px;height:14px;left:5px;top:50%;bottom:auto;margin:-7px 0 0 0}
+.sidebar.expanded .nav-item.active::before{background:conic-gradient(from 64deg at 5px 50%,rgba(150,180,255,0) 0deg,rgba(150,180,255,.42) 26deg,rgba(150,180,255,0) 52deg);-webkit-mask-image:linear-gradient(to right,#000 0,rgba(0,0,0,.55) 45%,transparent 90%);mask-image:linear-gradient(to right,#000 0,rgba(0,0,0,.55) 45%,transparent 90%);transform-origin:5px 50%;animation:navGlowSide .7s var(--ease-soft) both}
+}
