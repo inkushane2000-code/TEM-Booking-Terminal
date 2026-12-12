@@ -1702,3 +1702,6 @@ html[data-theme=dark] .dash-stat .ds-ico{background:color-mix(in srgb,var(--sc) 
 .sidebar .brand-sub{color:#c4cdf0}
 .sidebar .nav-label{color:#eef2ff}
 @media(max-width:980px){.sidebar::before,.op-page .sidebar::before{opacity:.18 !important}.sidebar .nav-item{background:rgba(8,16,52,.5)}.sidebar .nav-item.active{background:rgba(94,128,255,.42)}}
+
+/* v78: lunch tag calmer in dark mode */
+html[data-theme=dark] .lunch-tag{background:#3a2d12;color:#e8c47a;border:1px solid #6a4a14;box-shadow:none}
