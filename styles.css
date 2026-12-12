@@ -1678,3 +1678,14 @@ html[data-theme=dark] .dash-stat{background:linear-gradient(180deg,color-mix(in 
 html[data-theme=dark] .dash-stat .ds-label{color:#b3bddb}
 html[data-theme=dark] .dash-stat b{color:#fff}
 html[data-theme=dark] .dash-stat .ds-ico{background:color-mix(in srgb,var(--sc) 70%,#0b1022)}
+
+/* v76: top bar / side header: same micrograph + floating atom treatment as the page headers, on every page */
+.sidebar{background:radial-gradient(circle at 0% 0%,rgba(80,115,255,.3),transparent 55%),linear-gradient(185deg,#08133a 0%,#0e1f5c 55%,#0b1738 100%) !important}
+.sidebar::before,.op-page .sidebar::before{background-image:url(assets/hero-cells.webp) !important;background-position:center 25%;opacity:.3;filter:grayscale(1) contrast(1.2) brightness(1.15);-webkit-mask-image:linear-gradient(180deg,#000 0,rgba(0,0,0,.5) 40%,transparent 80%);mask-image:linear-gradient(180deg,#000 0,rgba(0,0,0,.5) 40%,transparent 80%)}
+.sidebar::after{content:"";position:absolute;right:14px;top:12px;width:84px;height:84px;z-index:-1;pointer-events:none;opacity:.28;animation:orbitFloat 14s ease-in-out infinite;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200' fill='none' stroke='%23fff' stroke-width='1.8'><ellipse cx='100' cy='100' rx='88' ry='30'/><ellipse cx='100' cy='100' rx='88' ry='30' transform='rotate(60 100 100)'/><ellipse cx='100' cy='100' rx='88' ry='30' transform='rotate(120 100 100)'/><circle cx='100' cy='100' r='9' fill='%23fff' stroke='none'/><circle cx='188' cy='100' r='5' fill='%23fff' stroke='none'/></svg>") center/contain no-repeat}
+@media(max-width:980px){
+  .sidebar{background:radial-gradient(circle at 0% 0%,rgba(80,115,255,.3),transparent 55%),linear-gradient(120deg,#08133a 0%,#14308f 70%,#1f43c9 130%) !important}
+  .sidebar::before,.op-page .sidebar::before{opacity:.34;-webkit-mask-image:linear-gradient(90deg,transparent 5%,rgba(0,0,0,.6) 45%,#000);mask-image:linear-gradient(90deg,transparent 5%,rgba(0,0,0,.6) 45%,#000)}
+  .sidebar::after{right:70px;top:8px;width:74px;height:74px}
+}
+@media(prefers-reduced-motion:reduce){.sidebar::after{animation:none}}
