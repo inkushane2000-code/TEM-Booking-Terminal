@@ -76,13 +76,4 @@
     document.body.appendChild(box);setTimeout(function(){box.remove();},1700);
   }
   window.emFx={celebrate:celebrate};
-
-  /* Hero photo: labelled hotspots (public site only). */
-  var art=$('.hero-art');
-  if(art){
-    [['Electron column','48%','10%'],['Viewing port','53%','48%'],['Control screen','45%','60%']].forEach(function(h){
-      var s=document.createElement('span');s.className='hotspot';s.style.left=h[1];s.style.top=h[2];s.tabIndex=0;
-      s.innerHTML='<i></i><em>'+h[0]+'</em>';art.appendChild(s);
-    });
-  }
 })();
