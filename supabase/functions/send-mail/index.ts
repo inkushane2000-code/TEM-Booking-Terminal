@@ -7,11 +7,14 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
+const cors = { "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const BATCH = 40; // recipients per message (sent as BCC so nobody sees the others)
-const MAX_RECIPIENTS = 400; // Gmail allows ~500 messages a day on a normal account
+const MAX_RECIPIENTS = 400; // per send
+const DAILY_LIMIT = 450; // Gmail allows ~500 messages a day on a normal account; stay under it across all sends
+const MIN_GAP_SECONDS = 60; // minimum time between two broadcasts (stops double clicks and loops)
+const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -22,7 +25,7 @@ function toHtml(body: string): string {
     `<div style="font-size:12.5px;color:#5a6380">Divisional Electron Microscopy Facility · Division of Biological Sciences · Indian Institute of Science, Bengaluru</div></div>`;
 }
 
-Deno.serve(async (request) => {
+const handler = async (request: Request): Promise<Response> => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (request.method !== "POST") return json({ error: "POST required" }, 405);
   const { action, subject, body } = await request.json().catch(() => ({}));
@@ -50,6 +53,7 @@ Deno.serve(async (request) => {
 
   const subj = typeof subject === "string" ? subject.trim() : "";
   const text = typeof body === "string" ? body.trim() : "";
+  if (/[\r\n]/.test(subj)) return json({ error: "The subject must be a single line." }, 400);
   if (!subj || subj.length > 150) return json({ error: "Enter a subject (up to 150 characters)." }, 400);
   if (!text || text.length > 10000) return json({ error: "Enter a message (up to 10,000 characters)." }, 400);
 
@@ -59,10 +63,28 @@ Deno.serve(async (request) => {
     recipients = [actor.email];
   } else {
     const { data, error } = await admin.from("mail_recipients").select("email").eq("active", true).eq("selected", true).order("created_at");
-    if (error) return json({ error: /mail_recipients|selected/i.test(error.message) ? "The mailing tables are not set up yet. Run supabase/mailing.sql and supabase/mail_pi_list.sql." : error.message }, 400);
-    recipients = [...new Set((data || []).map((r) => r.email.trim().toLowerCase()))];
+    if (error) {
+      console.error("send-mail list error", error.message);
+      return json({ error: /mail_recipients|selected/i.test(error.message) ? "The mailing tables are not set up yet. Run supabase/mailing.sql and supabase/mail_pi_list.sql." : "Could not read the mailing list." }, 400);
+    }
+    recipients = [...new Set((data || []).map((r) => String(r.email).trim().toLowerCase()).filter((e) => EMAIL_RE.test(e)))];
     if (!recipients.length) return json({ error: "No recipients are ticked. Tick at least one person in the mailing list." }, 400);
     if (recipients.length > MAX_RECIPIENTS) return json({ error: `The list has ${recipients.length} recipients; the limit is ${MAX_RECIPIENTS} per send.` }, 400);
+  }
+
+  // Cumulative guard: Gmail's daily quota is shared by every send, tests included.
+  {
+    const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    const { data: recent, error: recentError } = await admin.from("mail_log").select("recipients,kind,created_at").gte("created_at", since);
+    if (recentError) { console.error("send-mail log read failed", recentError.message); return json({ error: "Could not check today's sending total. Try again shortly." }, 500); }
+    const usedToday = (recent || []).reduce((n, r) => n + (r.recipients || 0), 0);
+    if (usedToday + recipients.length > DAILY_LIMIT) {
+      return json({ error: `Gmail's daily limit would be exceeded: ${usedToday} already sent in the last 24 hours, and this send adds ${recipients.length} (limit ${DAILY_LIMIT}). Untick some people or wait.` }, 429);
+    }
+    if (action === "send") {
+      const last = (recent || []).filter((r) => r.kind === "broadcast").map((r) => Date.parse(r.created_at)).sort((a, b) => b - a)[0];
+      if (last && Date.now() - last < MIN_GAP_SECONDS * 1000) return json({ error: "A message was sent a moment ago. Wait a minute before sending another." }, 429);
+    }
   }
 
   const fromName = (Deno.env.get("MAIL_FROM_NAME") ?? "Divisional EM Facility").replace(/["\r\n]/g, "");
@@ -87,16 +109,34 @@ Deno.serve(async (request) => {
         failed += batch.length;
         lastError = e instanceof Error ? e.message : String(e);
         console.error("send-mail batch failed", lastError);
+        // Stop on quota / rate / auth errors; retrying the remaining batches only makes it worse.
+        if (/quota|limit|rate|too many|550|421|452|535|auth|credential/i.test(lastError)) {
+          failed += recipients.length - i - batch.length;
+          break;
+        }
       }
     }
   } finally {
     try { await client.close(); } catch { /* ignore */ }
   }
 
-  await admin.from("mail_log").insert({
+  const { error: logError } = await admin.from("mail_log").insert({
     subject: subj, body: text, recipients: sent, failed, kind: action === "test" ? "test" : "broadcast",
     sent_by: actor.id, sent_by_email: actor.email,
   });
-  if (!sent) return json({ error: /auth|535|credential|password/i.test(lastError) ? "Gmail rejected the sign-in. Check GMAIL_USER and the App password." : `Could not send: ${lastError || "unknown error"}` }, 502);
+  if (logError) console.error("send-mail log insert failed", logError.message);
+  if (!sent) return json({ error: /auth|535|credential|password/i.test(lastError) ? "Gmail rejected the sign-in. Check GMAIL_USER and the App password." : "Could not send. Gmail did not accept the message; see the Supabase function logs." }, 502);
   return json({ ok: true, sent, failed });
+};
+
+// CORS: only the facility site (and localhost for development) may call this from a browser.
+const ALLOWED_ORIGINS = new Set(["https://tem-booking-page-tapo.onrender.com", ...(Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((x) => x.trim()).filter(Boolean)]);
+const originAllowed = (o: string) => ALLOWED_ORIGINS.has(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+Deno.serve(async (request) => {
+  const res = await handler(request);
+  const origin = request.headers.get("Origin") ?? "";
+  const headers = new Headers(res.headers);
+  if (origin && originAllowed(origin)) headers.set("Access-Control-Allow-Origin", origin);
+  headers.set("Vary", "Origin");
+  return new Response(res.body, { status: res.status, headers });
 });
