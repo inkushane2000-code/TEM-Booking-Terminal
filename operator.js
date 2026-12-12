@@ -109,7 +109,11 @@
     const today=booked.filter(r=>r.date===td).sort((a,b)=>slotRank(a.slot)-slotRank(b.slot)),next=booked.filter(r=>r.date>td&&r.date<=wk).sort((a,b)=>a.date.localeCompare(b.date)||slotRank(a.slot)-slotRank(b.slot));
     const users=new Set(booked.map(r=>String(r.email||r.user||'').toLowerCase())).size;
     const blocks=Object.values(state).filter(r=>r.status==='maintenance'&&r.date>=td).length;
-    stats.innerHTML=[['Sessions today',today.length],['Next 7 days',next.length],['Total bookings',booked.length],['Users',users],['Upcoming blocks',blocks]].map(([l,n])=>`<div class="dash-stat"><b>${n}</b><span>${l}</span></div>`).join('');
+    const ICONS={today:'<path d="M8 3v3M16 3v3M4 9h16M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z"/><path d="M12 13v3l2 1"/>',next:'<path d="M4 12h14M13 6l6 6-6 6"/>',total:'<path d="M5 20V10M12 20V4M19 20v-7"/>',users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3 3 0 010 5.6M18 14.8c1.8.7 3 2.4 3 5.2"/>',blocks:'<circle cx="12" cy="12" r="8.5"/><path d="M5.5 18.5l13-13"/>'};
+    stats.innerHTML=[['today','Sessions today',today.length,'Open today\u2019s list'],['next','Next 7 days',next.length,'See what is coming up'],['total','Total bookings',booked.length,'Open all bookings'],['users','Users',users,'Open the user directory'],['blocks','Upcoming blocks',blocks,'Open slot controls']].map(([k,l,n,t])=>`<button type="button" class="dash-stat s-${k}" data-stat="${k}" title="${t}"><span class="ds-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg></span><b>${n}</b><span class="ds-label">${l}</span><span class="ds-go" aria-hidden="true">\u2192</span></button>`).join('');
+    stats.querySelectorAll('[data-stat]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.stat;
+      if(k==='total')return showTab('bookings');if(k==='users')return showTab('users');if(k==='blocks')return showTab('slots');
+      const box=$(k==='today'?'dashTodayBox':'dashNextBox');if(box){box.open=true;box.scrollIntoView({behavior:'smooth',block:'start'});}}));
     const card=(r,showDay)=>`<div class="dash-card"><div class="dash-card-time">${showDay?'<span class="dash-card-day">'+new Date(r.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})+'</span>':''}${SLOT_LABELS[r.slot]}</div><div class="dash-who"><b>${esc(r.user||'Unnamed user')}</b><span class="dash-instr">${esc(instrumentName(r.instr))}</span>${r.pi?`<small>PI: ${esc(r.pi)}</small>`:''}</div></div>`;
     $('dashToday').innerHTML=today.length?today.map(r=>card(r,false)).join(''):'<p class="dash-empty">No sessions today.</p>';
     const nextAll=next;
@@ -282,6 +286,7 @@
   async function showConsole(user){
     remoteUser=user;remoteReady=true;
     const who=(user.email||'').split('@')[0]||'Operator';
+    {const nice=who.replace(/[._-]+/g,' ').replace(/\b[a-z]/g,c=>c.toUpperCase());const h=document.getElementById('dashHeading'),e=document.getElementById('dashEyebrow');if(h)h.textContent='Welcome, '+nice;if(e)e.textContent='Dashboard';}
     $('opUserEmail').textContent=user.email||'';$('opUserName').textContent=who;
     $('opAvatar').textContent=(who.match(/[a-z0-9]/gi)||['?']).slice(0,2).join('').toUpperCase();
     $('opLogin').hidden=true;$('opConsole').hidden=false;
