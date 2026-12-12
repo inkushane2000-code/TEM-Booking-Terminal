@@ -447,7 +447,7 @@
     wrap.setAttribute('aria-label',`${b.active?'Window closes':'Window opens'} in ${parts.map(([v,l])=>v+' '+l.toLowerCase()).join(' ')}`);
     wrap.innerHTML=parts.map(([v,l])=>`<div><b>${String(v).padStart(2,'0')}</b><span>${l}</span></div>`).join('');
   }
-  function freeBadge(dateISO){let n=0;try{BOOKABLE_INSTRUMENTS.forEach(ins=>SLOT_LABELS.forEach((_,s)=>{if(effectiveStatus(ins.key,dateISO,s).status==='available')n++;}));}catch(e){return '';}return n?`<div class="dfree">${n} free</div>`:'<div class="dfree is-full">Full</div>';}
+  function freeBadge(dateISO){let n=0,tot=0;try{BOOKABLE_INSTRUMENTS.forEach(ins=>SLOT_LABELS.forEach((_,s)=>{tot++;if(effectiveStatus(ins.key,dateISO,s).status==='available')n++;}));}catch(e){return '';}const heat=`<div class="dheat" style="--p:${tot?(n/tot).toFixed(2):0}" aria-hidden="true"></div>`;return (n?`<div class="dfree">${n} free</div>`:'<div class="dfree is-full">Full</div>')+heat;}
   function renderDayTabs(){const w=document.getElementById('dayTabs');w.innerHTML='';for(let i=0;i<WEEK_LEN;i++){const d=addDays(weekStart,i),t=document.createElement('button');t.type='button';t.className='day-tab'+(i===selectedDayIdx?' active':'');const hol=holidays[iso(d)];if(hol){t.classList.add('is-holiday');t.title='IISc holiday: '+hol;}t.innerHTML=`<div class="dname">${DAY_NAMES[d.getDay()]}</div><div class="dnum">${pad(d.getDate())}</div>${hol?'<div class="dhol">Holiday</div>':freeBadge(iso(d))}`;t.onclick=()=>{selectedDayIdx=i;const date=document.getElementById('fDate');if(date.value!==iso(d)){date.value=iso(d);[...document.getElementById('fSlot').options].forEach(o=>o.selected=false);}renderAll();};w.appendChild(t);}}
   function renderDateOptions(){const s=document.getElementById('fDate'),prev=s.value;s.innerHTML='';for(let i=0;i<WEEK_LEN;i++){const d=addDays(weekStart,i),o=document.createElement('option');o.value=iso(d);o.textContent=`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} (${d.toLocaleDateString('en-US',{weekday:'long'})})${holidays[iso(d)]?' — IISc holiday':''}`;s.appendChild(o);}superSessions().forEach(x=>{if([...s.options].some(o=>o.value===x.dateISO))return;const d=new Date(x.dateISO+'T00:00:00'),o=document.createElement('option');o.value=x.dateISO;o.textContent=`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} (${d.toLocaleDateString('en-US',{weekday:'long'})}) — Super User slot`;s.appendChild(o);});const active=iso(addDays(weekStart,selectedDayIdx));s.value=[...s.options].some(o=>o.value===prev)?prev:active;}
   function renderSchedule(){
@@ -614,7 +614,7 @@
   }
   function renderAll(){weekStart=targetWeek();document.getElementById('weekRange').textContent=fmtRange();renderSuperPanel();renderPinMsg();renderOptions();renderWindow();renderDayTabs();renderDateOptions();renderSchedule();renderIdentity();renderStatus();}
 
-  function showToast(msg){const t=document.getElementById('toast');document.getElementById('toastMsg').textContent=msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),3200);}
+  function showToast(msg){const t=document.getElementById('toast');document.getElementById('toastMsg').textContent=msg;const err=/could not|cannot|already|failed|try again|contact the facility|reserved|closed|invalid|required|please/i.test(msg);t.classList.toggle('is-error',err);const tp=t.querySelector('path');if(tp)tp.setAttribute('d',err?'M12 6v8m0 4h.01':'M5 13l4 4L19 7');t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),3200);}
   function switchView(view){
     const views=['dashboard','bookings','instruments','forms','guidelines','support'];views.forEach(v=>{const el=document.getElementById(v+'View');if(el)el.style.display=v===view?'block':'none';});document.querySelectorAll('.nav-item').forEach(i=>{i.classList.remove('active');i.removeAttribute('aria-current');});const target=document.querySelector(`.nav-item[data-view="${view}"]`);if(target){target.classList.add('active');target.setAttribute('aria-current','page');}if(view==='bookings')renderBookings();window.scrollTo({top:0,behavior:'smooth'});
   }
@@ -649,7 +649,7 @@
     lastConfirmed=bookings;const first=bookings[0];
     const dateStr=new Date(first.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
     document.getElementById('confirmText').innerHTML=`<div class="ticket"><div class="ticket-head"><b>${bookings.length} slot${bookings.length===1?'':'s'} confirmed</b><span>${esc(instrumentName(first.instr))}</span></div><div class="ticket-date">${dateStr}</div><ul class="ticket-slots">${bookings.map(bk=>`<li><span>${SLOT_LABELS[bk.slot]}</span><span class="mono">${esc(bk.id)}</span></li>`).join('')}</ul><div class="ticket-meta"><div><small>PI</small>${esc(first.pi)}</div><div><small>User</small>${esc(first.user)}</div></div></div>`;
-    document.getElementById('confirmModal').classList.add('show');document.getElementById('confirmClose').focus();
+    document.getElementById('confirmModal').classList.add('show');document.getElementById('confirmClose').focus();if(window.emFx)window.emFx.celebrate();
   }
   function icsEscape(t){return String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');}
   function downloadIcs(bookings){

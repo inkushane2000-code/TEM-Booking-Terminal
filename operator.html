@@ -10,9 +10,10 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
 <script>try{var t=localStorage.getItem("em-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t;}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=82">
+<link rel="stylesheet" href="styles.css?v=93">
 </head>
 <body class="op-page">
+<div id="splash" aria-hidden="true"><div><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><g><ellipse cx="24" cy="24" rx="19" ry="7.5" transform="rotate(-30 24 24)"/><ellipse cx="24" cy="24" rx="19" ry="7.5" transform="rotate(30 24 24)"/><ellipse cx="24" cy="24" rx="19" ry="7.5" transform="rotate(90 24 24)"/></g><circle cx="24" cy="24" r="3" fill="currentColor"/></svg><small>EM Facility</small></div></div>
 
 <!-- SIGN IN -->
 <div class="op-login-wrap" id="opLogin" hidden>
@@ -121,7 +122,7 @@
 
     <section class="op-section" id="tab-pis" role="tabpanel" aria-labelledby="tabbtn-pis" hidden>
       <div class="op-head"><div><div class="op-eyebrow">Directory</div><h2>PI Directory</h2><p>Each PI can hold at most <b>3 slots per day</b> and <b>5 per week</b> across all students and instruments (operator-added bookings are exempt). Names students type are matched to this list; unmatched names are added and marked <b>New</b>. Add spellings or merge duplicates so every variant counts towards the same PI.</p></div><div class="op-head-actions"><button class="btn btn-primary" id="btnAddPi" type="button">Add PI</button></div></div>
-      <div class="panel op-card"><div id="piDirectoryList" class="pi-directory-list"><div class="empty-state">Loading PIs…</div></div></div>
+      <div class="panel op-card"><div id="piDirectoryList" class="pi-directory-list"><div class="empty-state is-loading">Loading PIs…</div></div></div>
     </section>
     <section class="op-section" id="tab-superusers" role="tabpanel" aria-labelledby="tabbtn-superusers" hidden>
       <div class="op-head"><div><div class="op-eyebrow">Access</div><h2>Super Users</h2><p>Only the people listed here can book the reserved <b>9:30–10:30 AM</b> and <b>12:30–1:30 PM</b> slots. They book from <b>24 hours before</b> the session, outside the weekly Friday–Sunday cycle, and these slots do not count toward a PI’s limits. A booking is accepted when the typed <b>name</b> matches the listed name, the <b>PI</b> is the listed PI, and the correct <b>PIN</b> is entered.</p></div></div>
@@ -144,7 +145,7 @@
         </div>
         <datalist id="suPiList"></datalist>
         <div class="su-head"><span>Name</span><span>PI</span><span></span></div>
-        <div id="suList"><div class="empty-state">Loading…</div></div>
+        <div id="suList"><div class="empty-state is-loading">Loading…</div></div>
       </div>
     </section>
     <section class="op-section" id="tab-mail" role="tabpanel" aria-labelledby="tabbtn-mail" hidden>
@@ -170,7 +171,7 @@
           <button type="button" class="btn btn-secondary" id="retRun">Run clean-up now</button>
           <span class="mail-count" id="retOut"></span>
         </div>
-        <div id="retLog"><div class="empty-state">Loading…</div></div>
+        <div id="retLog"><div class="empty-state is-loading">Loading…</div></div>
       </div>
 
       <div class="panel op-card">
@@ -192,12 +193,12 @@
           <button type="button" class="btn btn-secondary" id="mailTickShown">Tick shown</button>
           <button type="button" class="btn btn-secondary" id="mailUntickShown">Untick shown</button>
         </div>
-        <div id="mailList"><div class="empty-state">Loading…</div></div>
+        <div id="mailList"><div class="empty-state is-loading">Loading…</div></div>
       </div>
 
       <div class="panel op-card">
         <h3 class="op-card-title">Sent messages</h3>
-        <div id="mailHistory"><div class="empty-state">Loading…</div></div>
+        <div id="mailHistory"><div class="empty-state is-loading">Loading…</div></div>
       </div>
     </section>
     <section class="op-section" id="tab-notices" role="tabpanel" aria-labelledby="tabbtn-notices" hidden>
@@ -213,7 +214,7 @@
         <div class="op-notice-preview" aria-live="polite"><span class="op-notice-previewlabel">Preview</span><span id="noticePreview" class="notice-item"></span></div>
         <button class="btn btn-primary op-inline-btn" id="noticePublish" type="button">Publish</button>
       </div>
-      <div class="panel op-card"><h3 class="op-card-title">Published notifications</h3><div id="noticeList" class="notice-admin-list"><div class="empty-state">Loading…</div></div></div>
+      <div class="panel op-card"><h3 class="op-card-title">Published notifications</h3><div id="noticeList" class="notice-admin-list"><div class="empty-state is-loading">Loading…</div></div></div>
     </section>
     <section class="op-section" id="tab-polls" role="tabpanel" aria-labelledby="tabbtn-polls" hidden>
       <div class="op-head"><div><div class="op-eyebrow">Feedback</div><h2>Polls</h2><p>Ask users a question when something changes at the facility and let them vote. The option with the most votes leads. <b>Each lab (PI) gets one vote</b> however many students it has, so ask groups to discuss first. The open poll appears on the booking site's home page.</p></div></div>
@@ -228,7 +229,7 @@
         </div>
         <button class="btn btn-primary op-inline-btn" id="pollPublish" type="button">Publish poll</button>
       </div>
-      <div id="pollAdminList" class="poll-admin-list"><div class="panel op-card"><div class="empty-state">Loading…</div></div></div>
+      <div id="pollAdminList" class="poll-admin-list"><div class="panel op-card"><div class="empty-state is-loading">Loading…</div></div></div>
     </section>
   </main>
 </div>
@@ -259,6 +260,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=26"></script>
+<script src="operator.js?v=27"></script>
+<script src="fx.js?v=2" defer></script>
 </body>
 </html>
