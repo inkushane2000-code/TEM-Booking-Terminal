@@ -1911,3 +1911,6 @@ html[data-theme=dark] *{scrollbar-color:rgba(111,144,245,.5) transparent}
 .sidebar.expanded .nav-item.active::after{width:3px;height:14px;left:5px;top:50%;bottom:auto;margin:-7px 0 0 0}
 .sidebar.expanded .nav-item.active::before{background:conic-gradient(from 64deg at 5px 50%,rgba(150,180,255,0) 0deg,rgba(150,180,255,.42) 26deg,rgba(150,180,255,0) 52deg);-webkit-mask-image:linear-gradient(to right,#000 0,rgba(0,0,0,.55) 45%,transparent 90%);mask-image:linear-gradient(to right,#000 0,rgba(0,0,0,.55) 45%,transparent 90%);transform-origin:5px 50%;animation:navGlowSide .7s var(--ease-soft) both}
 }
+
+/* v94: calmer lunch tag in dark mode */
+html[data-theme=dark] .lunch-tag{background:#3a2d12;color:#e8c47a;border:1px solid #6a4a14;box-shadow:none}
