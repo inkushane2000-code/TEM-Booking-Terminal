@@ -108,10 +108,15 @@ const handler = async (request: Request): Promise<Response> => {
 
   // nodemailer streams attachments efficiently; the denomailer library wrote every 75-character line as a separate
   // call, which exceeded the Edge Function CPU limit (HTTP 546) even for 5 MB.
-  const transporter = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: gmailUser, pass: gmailPass } });
+  const transporter = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: gmailUser, pass: gmailPass },
+    connectionTimeout: 20000, greetingTimeout: 20000, socketTimeout: 60000, dnsTimeout: 10000 });
+  let stage = "start";
   let mails = 0;
   try {
+    stage = "smtp-verify";
+    await transporter.verify();
     for (let i = 0; i < parts.length; i++) {
+      stage = `download part ${i + 1}`;
       // One zip per mail: the files are PDFs/photos (already compressed), so they are stored as they are,
       // and the zip carries its own index.csv. The zip keeps each mail to a single tidy attachment.
       const entries: Record<string, [Uint8Array, { level: 0 | 6 }]> = {};
@@ -129,7 +134,9 @@ const handler = async (request: Request): Promise<Response> => {
         entries[name] = [new Uint8Array(await dl.data.arrayBuffer()), { level: 0 }];
       }
       entries["index.csv"] = [new TextEncoder().encode(csvFor(parts[i])), { level: 6 }];
+      stage = `zip part ${i + 1}`;
       const zip = zipSync(entries);
+      stage = `send part ${i + 1}`;
       const attachments = [{ filename: `em-facility-backup-${stamp}-part${i + 1}of${parts.length}.zip`, content: Buffer.from(zip), contentType: "application/zip" }];
       const text =
         `Backup before automatic deletion (part ${i + 1} of ${parts.length}).\n\n` +
@@ -146,8 +153,8 @@ const handler = async (request: Request): Promise<Response> => {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("retention backup failed", msg);
-    await log("backup_failed", { backup_mails: mails, note: msg.slice(0, 300) });
-    return json({ error: "The backup mail could not be sent, so nothing was deleted." }, 502);
+    await log("backup_failed", { backup_mails: mails, note: `${stage}: ${msg}`.slice(0, 300) });
+    return json({ error: `The backup mail could not be sent (${stage}), so nothing was deleted.` }, 502);
   } finally {
     try { transporter.close(); } catch { /* ignore */ }
   }
