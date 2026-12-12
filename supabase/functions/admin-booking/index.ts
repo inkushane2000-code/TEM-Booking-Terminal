@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { syncIiscHolidays } from "../_shared/iisc-holidays.ts";
 import { extractPdfText } from "../_shared/pdf-text.ts";
 
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
+const cors = { "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 function parseISODate(value: unknown): Date | null {
@@ -15,23 +15,22 @@ function dateString(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-// Constant-time string comparison (hash both sides so lengths do not leak).
-async function safeEqual(a: string, b: string): Promise<boolean> {
-  const enc = new TextEncoder();
-  const [x, y] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(a)), crypto.subtle.digest("SHA-256", enc.encode(b))]);
-  const xa = new Uint8Array(x), ya = new Uint8Array(y);
-  let diff = 0;
-  for (let i = 0; i < xa.length; i++) diff |= xa[i] ^ ya[i];
-  return diff === 0;
+// Database errors: raised application messages (CODE: text) and a few known cases are shown; everything else is logged only.
+function fail(error: { message?: string; code?: string } | null | undefined, status = 400): Response {
+  const msg = error?.message ?? "";
+  console.error("admin-booking error", error?.code ?? "", msg);
+  if (/^[A-Z][A-Z_]+:/.test(msg)) return json({ error: msg }, status);
+  if (error?.code === "23505") return json({ error: "That already exists." }, 409);
+  if (error?.code === "23503") return json({ error: "A related record was not found." }, 400);
+  return json({ error: "The request could not be completed." }, status);
 }
 
-Deno.serve(async (request) => {
+const handler = async (request: Request): Promise<Response> => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (request.method !== "POST") return json({ error: "POST required" }, 405);
-  const { action, password, booking } = await request.json().catch(() => ({}));
+  const { action, booking } = await request.json().catch(() => ({}));
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   // Operators sign in with their own Supabase account (profiles.role = operator/admin).
-  // The shared ADMIN_PASSWORD only works while ALLOW_LEGACY_PASSWORD=true, as a temporary bridge.
   let authorized = false;
   let actorId: string | null = null;
   const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -44,10 +43,6 @@ Deno.serve(async (request) => {
       if (authorized) actorId = user.id;
     }
   }
-  if (!authorized && Deno.env.get("ALLOW_LEGACY_PASSWORD") === "true") {
-    const adminPassword = Deno.env.get("ADMIN_PASSWORD");
-    authorized = !!adminPassword && typeof password === "string" && await safeEqual(password, adminPassword);
-  }
   if (!authorized) return json({ error: "Unauthorized" }, 401);
   if (action === "verify") return json({ ok: true });
   if (action === "list") {
@@ -57,7 +52,7 @@ Deno.serve(async (request) => {
       .eq("status", "confirmed")
       .order("session_date")
       .order("slot");
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     return json({ bookings: data || [] });
   }
   if (action === "pi-list") {
@@ -67,7 +62,7 @@ Deno.serve(async (request) => {
       admin.from("bookings").select("pi_id").eq("status", "confirmed"),
     ]);
     const error = pis.error || aliases.error || bookings.error;
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     const counts = new Map<string, number>();
     for (const row of bookings.data || []) if (row.pi_id) counts.set(row.pi_id, (counts.get(row.pi_id) || 0) + 1);
     return json({
@@ -86,20 +81,20 @@ Deno.serve(async (request) => {
     const saved = id
       ? await admin.from("pis").update({ name, status: "active" }).eq("id", id).select("id,name").single()
       : await admin.from("pis").insert({ name, status: "active" }).select("id,name").single();
-    if (saved.error) return json({ error: saved.error.message }, 400);
+    if (saved.error) return fail(saved.error, 400);
     const piId = saved.data.id;
     // Replace this PI's spellings with the submitted list (stored normalised).
     const keys = await Promise.all(aliases.map(async (a) => (await admin.rpc("pi_key", { p_name: a })).data as string));
     const unique = [...new Set(keys.filter(Boolean))];
     const { error: delError } = await admin.from("pi_aliases").delete().eq("pi_id", piId);
-    if (delError) return json({ error: delError.message }, 400);
+    if (delError) return fail(delError, 400);
     if (unique.length) {
       const { error: aliasError } = await admin.from("pi_aliases").upsert(unique.map((alias) => ({ alias, pi_id: piId })), { onConflict: "alias" });
-      if (aliasError) return json({ error: aliasError.message }, 400);
+      if (aliasError) return fail(aliasError, 400);
     }
     // Keep every booking for this PI on the directory spelling.
     const { error: renameError } = await admin.from("bookings").update({ pi_name: name }).eq("pi_id", piId);
-    if (renameError) return json({ error: renameError.message }, 400);
+    if (renameError) return fail(renameError, 400);
     return json({ ok: true, id: piId });
   }
   if (action === "pi-merge") {
@@ -109,7 +104,7 @@ Deno.serve(async (request) => {
     if (targetError || !target) return json({ error: "Target PI not found" }, 404);
     const { data: source } = await admin.from("pis").select("name").eq("id", from).single();
     const moved = await admin.from("bookings").update({ pi_id: to, pi_name: target.name }).eq("pi_id", from);
-    if (moved.error) return json({ error: moved.error.message }, 400);
+    if (moved.error) return fail(moved.error, 400);
     // Poll votes follow the lab. A poll the target already voted in keeps only the target's vote.
     const [fromVotes, toVotes] = await Promise.all([
       admin.from("poll_votes").select("id,poll_id").eq("pi_id", from),
@@ -124,14 +119,14 @@ Deno.serve(async (request) => {
       }
     }
     const aliasMove = await admin.from("pi_aliases").update({ pi_id: to }).eq("pi_id", from);
-    if (aliasMove.error) return json({ error: aliasMove.error.message }, 400);
+    if (aliasMove.error) return fail(aliasMove.error, 400);
     // The merged PI's own spelling keeps resolving to the target.
     if (source?.name) {
       const { data: key } = await admin.rpc("pi_key", { p_name: source.name });
       if (key) await admin.from("pi_aliases").upsert({ alias: key, pi_id: to }, { onConflict: "alias" });
     }
     const removed = await admin.from("pis").delete().eq("id", from);
-    if (removed.error) return json({ error: removed.error.message }, 400);
+    if (removed.error) return fail(removed.error, 400);
     return json({ ok: true });
   }
   if (action === "poll-list") {
@@ -142,7 +137,7 @@ Deno.serve(async (request) => {
       admin.from("pis").select("id,name").eq("status", "active").order("name"),
     ]);
     const error = polls.error || options.error || votes.error || pis.error;
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     // One vote per lab: report how many labs exist and which have not voted yet.
     return json({
       pi_total: (pis.data || []).length,
@@ -181,12 +176,12 @@ Deno.serve(async (request) => {
     const { data: poll, error: pollError } = await admin.from("polls")
       .insert({ question, description, users_only: booking?.users_only === true, closes_at: closesAt, created_by: actorId })
       .select("id").single();
-    if (pollError) return json({ error: pollError.message }, 400);
+    if (pollError) return fail(pollError, 400);
     const { error: optionError } = await admin.from("poll_options")
       .insert(labels.map((label, position) => ({ poll_id: poll.id, label, position })));
     if (optionError) {
       await admin.from("polls").delete().eq("id", poll.id);   // do not leave a poll without options
-      return json({ error: optionError.message }, 400);
+      return fail(optionError, 400);
     }
     return json({ ok: true, id: poll.id });
   }
@@ -199,18 +194,18 @@ Deno.serve(async (request) => {
       if (current?.closes_at && new Date(current.closes_at) <= new Date()) patch.closes_at = null;
     }
     const { error } = await admin.from("polls").update(patch).eq("id", booking.id);
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     return json({ ok: true });
   }
   if (action === "poll-delete") {
     if (typeof booking?.id !== "string") return json({ error: "Poll ID is required" }, 400);
     const { error } = await admin.from("polls").delete().eq("id", booking.id);
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     return json({ ok: true });
   }
   if (action === "announcement-list") {
     const { data, error } = await admin.from("announcements").select("*").order("created_at", { ascending: false }).limit(200);
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     return json({ announcements: data || [] });
   }
   if (action === "announcement-save") {
@@ -238,13 +233,13 @@ Deno.serve(async (request) => {
       ? admin.from("announcements").update(row).eq("id", booking.id).select("id").single()
       : admin.from("announcements").insert({ ...row, created_by: actorId }).select("id").single();
     const { data, error } = await query;
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     return json({ ok: true, id: data.id });
   }
   if (action === "announcement-delete") {
     if (typeof booking?.id !== "string") return json({ error: "Announcement ID is required" }, 400);
     const { error } = await admin.from("announcements").delete().eq("id", booking.id);
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     return json({ ok: true });
   }
   if (action === "holiday-set") {
@@ -252,7 +247,7 @@ Deno.serve(async (request) => {
     if (!date || typeof booking?.enabled !== "boolean") return json({ error: "A valid date is required" }, 400);
     if (!booking.enabled) {
       const { error } = await admin.from("holidays").delete().eq("holiday_date", booking.holiday_date);
-      if (error) return json({ error: error.message }, 400);
+      if (error) return fail(error, 400);
       // Remember the removal so the daily IISc sync does not add the date back.
       await admin.from("holiday_dismissals").upsert({ holiday_date: booking.holiday_date }, { onConflict: "holiday_date" });
       return json({ ok: true });
@@ -260,7 +255,7 @@ Deno.serve(async (request) => {
     const name = typeof booking?.name === "string" ? booking.name.trim() : "";
     if (!name) return json({ error: "Holiday name is required" }, 400);
     const { error } = await admin.from("holidays").upsert({ holiday_date: booking.holiday_date, name, source: "operator" }, { onConflict: "holiday_date" });
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     await admin.from("holiday_dismissals").delete().eq("holiday_date", booking.holiday_date);
     // Existing bookings are kept; report them so the operator can follow up.
     const { count } = await admin.from("bookings").select("id", { count: "exact", head: true })
@@ -274,7 +269,7 @@ Deno.serve(async (request) => {
   }
   if (action === "holiday-sync-status") {
     const { data, error } = await admin.from("holiday_sync_log").select("*").order("year");
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     return json({ log: data || [] });
   }
   if (action === "maintenance-set") {
@@ -294,7 +289,7 @@ Deno.serve(async (request) => {
         .delete()
         .eq("session_date", booking.session_date)
         .eq("slot", slot);
-      if (error) return json({ error: error.message }, 400);
+      if (error) return fail(error, 400);
       return json({ ok: true });
     }
 
@@ -305,7 +300,7 @@ Deno.serve(async (request) => {
       .eq("session_date", booking.session_date)
       .eq("slot", slot)
       .maybeSingle();
-    if (bookingError) return json({ error: bookingError.message }, 400);
+    if (bookingError) return fail(bookingError, 400);
     if (existingBooking) return json({ error: "A confirmed booking already exists for this slot. Cancel it before adding maintenance." }, 409);
 
     const { error } = await admin.from("maintenance_slots").upsert({
@@ -314,7 +309,7 @@ Deno.serve(async (request) => {
       slot,
       created_by: booking.created_by,
     }, { onConflict: "instrument_id,session_date,slot" });
-    if (error) return json({ error: error.message }, error.code === "23505" ? 409 : 400);
+    if (error) return fail(error, error.code === "23505" ? 409 : 400);
     return json({ ok: true });
   }
   if (action === "bulk-download-forms") {
@@ -364,7 +359,7 @@ Deno.serve(async (request) => {
       .lte("session_date", dateString(cycleEnd))
       .neq("form_path", "operator-entry")
       .order("session_date");
-    if (recordsError) return json({ error: recordsError.message }, 400);
+    if (recordsError) return fail(recordsError, 400);
 
     const uniqueForms = new Map((records || []).map((record) => [record.form_path, record]));
     const files = [];
@@ -372,7 +367,7 @@ Deno.serve(async (request) => {
       const { data, error } = await admin.storage
         .from("signed-forms")
         .createSignedUrl(record.form_path, 300, { download: true });
-      if (error) return json({ error: error.message }, 400);
+      if (error) return fail(error, 400);
       files.push({
         signedUrl: data.signedUrl,
         userName: record.user_name,
@@ -391,21 +386,29 @@ Deno.serve(async (request) => {
       .eq("id", booking.id)
       .eq("status", "confirmed")
       .maybeSingle();
-    if (bookingError) return json({ error: bookingError.message }, 400);
+    if (bookingError) return fail(bookingError, 400);
     if (!record || record.form_path === "operator-entry") return json({ error: "No uploaded form is available for this booking" }, 404);
     const { data, error } = await admin.storage
       .from("signed-forms")
       .createSignedUrl(record.form_path, 60, { download: true });
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     return json({ signedUrl: data.signedUrl });
   }
   if (action === "delete") {
     if (typeof booking?.id !== "string") return json({ error: "Booking ID is required" }, 400);
     const { error } = await admin.from("bookings").update({ status: "cancelled", cancelled_at: new Date().toISOString() }).eq("id", booking.id);
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error, 400);
     return json({ ok: true });
   }
   if (action !== "upsert" || !booking?.instrument_id || !booking?.session_date) return json({ error: "Invalid booking" }, 400);
+  const isStr = (v: unknown, max: number) => typeof v === "string" && v.length <= max;
+  if (!parseISODate(booking.session_date)) return json({ error: "Invalid date." }, 400);
+  if (booking.slot !== undefined && !(Number.isInteger(booking.slot) && booking.slot >= 0 && booking.slot <= 6)) return json({ error: "Invalid slot." }, 400);
+  for (const [k, max] of [["user_name", 120], ["pi_name", 120], ["phone", 40], ["institution", 160], ["department", 160], ["specimen", 300], ["instrument_id", 40]] as const) {
+    if (booking[k] !== undefined && booking[k] !== null && !isStr(booking[k], max)) return json({ error: `Invalid ${k.replace("_", " ")}.` }, 400);
+  }
+  if (booking.email !== undefined && !(isStr(booking.email, 200) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.email))) return json({ error: "Invalid email address." }, 400);
+  if (!booking.id && !(typeof booking.user_id === "string" && /^[0-9a-f-]{36}$/i.test(booking.user_id))) return json({ error: "Invalid user." }, 400);
   // Only booking fields; editing keeps the original owner and uploaded form.
   const FIELDS = ["instrument_id", "session_date", "slot", "user_name", "pi_name", "email", "phone", "institution", "department", "specimen"];
   const payload: Record<string, unknown> = { status: "confirmed" };
@@ -415,6 +418,18 @@ Deno.serve(async (request) => {
     ? admin.from("bookings").update(payload).eq("id", booking.id).select("id,booking_code,created_at").single()
     : admin.from("bookings").insert(payload).select("id,booking_code,created_at").single();
   const { data, error } = await query;
-  if (error) return json({ error: error.message }, 400);
+  if (error) return fail(error, 400);
   return json(data);
+};
+
+// CORS: only the facility site (and localhost for development) may call this from a browser.
+const ALLOWED_ORIGINS = new Set(["https://tem-booking-page-tapo.onrender.com", ...(Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((s) => s.trim()).filter(Boolean)]);
+const originAllowed = (o: string) => ALLOWED_ORIGINS.has(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+Deno.serve(async (request) => {
+  const res = await handler(request);
+  const origin = request.headers.get("Origin") ?? "";
+  const headers = new Headers(res.headers);
+  if (origin && originAllowed(origin)) headers.set("Access-Control-Allow-Origin", origin);
+  headers.set("Vary", "Origin");
+  return new Response(res.body, { status: res.status, headers });
 });
