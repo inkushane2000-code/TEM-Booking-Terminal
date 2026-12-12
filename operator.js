@@ -1,5 +1,8 @@
 (function(){
   'use strict';
+  // Header buttons: a soft light spreads from the centre of the button you press.
+  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.sidebar .nav-item');if(!b||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const r=document.createElement('span');r.className='nav-ripple';r.setAttribute('aria-hidden','true');b.appendChild(r);r.addEventListener('animationend',()=>r.remove(),{once:true});setTimeout(()=>r.remove(),1200);});
   // Decorative floating graphics in the blue section headers.
   document.querySelectorAll('.op-head').forEach(el=>{if(!el.querySelector('.fx-ring'))el.insertAdjacentHTML('beforeend','<span class="fx-ring" aria-hidden="true"></span><span class="fx-dot d1" aria-hidden="true"></span><span class="fx-dot d2" aria-hidden="true"></span><span class="fx-dot d3" aria-hidden="true"></span>');});
   // Light / dark theme, shared with the booking site (same saved choice).
@@ -119,6 +122,14 @@
     const nextAll=next;
     $('dashUpcoming').innerHTML=nextAll.length?nextAll.map(r=>card(r,true)).join(''):'<p class="dash-empty">Nothing booked in the next 7 days.</p>';
     $('dashTodayCount').textContent=today.length;$('dashNextCount').textContent=nextAll.length;
+    // Real mini-charts: sessions per day (next 7 days / last 14 days) and today's timeline.
+    const dayCounts=(from,n)=>Array.from({length:n},(_,i)=>{const d=iso(addDays(from,i));return booked.filter(r=>r.date===d).length;});
+    const spark=(vals,tip)=>{const max=Math.max(1,...vals),w=100,h=28,step=w/(vals.length-1||1),pts=vals.map((v,i)=>[+(i*step).toFixed(1),+(h-3-(v/max)*(h-8)).toFixed(1)]),line=pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ');return `<svg class="ds-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${tip}"><title>${tip}</title><path d="${line} L${w} ${h} L0 ${h}Z" class="sp-fill"/><path d="${line}" class="sp-line"/></svg>`;};
+    const put=(k,html)=>{const b=stats.querySelector('.s-'+k);if(b){b.classList.add('has-spark');b.insertAdjacentHTML('beforeend',html);}};
+    put('next',spark(dayCounts(istToday(),7),'Sessions per day, next 7 days'));
+    put('total',spark(dayCounts(addDays(istToday(),-13),14),'Sessions per day, last 14 days'));
+    const order=SLOT_LABELS.map((_,i)=>i).sort((a,b)=>slotRank(a)-slotRank(b)),rows=INSTRUMENTS.filter(i=>i.key==='TEM'||i.key==='ULTRA'||today.some(r=>r.instr===i.key));
+    $('dashToday').insertAdjacentHTML('afterbegin',`<div class="tl" role="group" aria-label="Today by instrument"><div class="tl-head"><span></span>${order.map(i=>`<span>${esc(SLOT_LABELS[i].split(' \u2013 ')[0])}</span>`).join('')}</div>${rows.map(ins=>`<div class="tl-row"><span class="tl-name">${esc(ins.name.replace(/ Ultra Microtome| Discharging Unit/,''))}</span>${order.map(i=>{const r=today.find(x=>x.instr===ins.key&&x.slot===i);return r?`<span class="tl-seg on" title="${esc(SLOT_LABELS[i])}: ${esc(r.user||'Booked')}"></span>`:'<span class="tl-seg"></span>';}).join('')}</div>`).join('')}</div>`);
   }
   async function loadDashPolls(){
     const el=$('dashPolls');if(!el)return;
