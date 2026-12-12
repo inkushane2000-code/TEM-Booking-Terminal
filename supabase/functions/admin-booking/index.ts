@@ -358,6 +358,7 @@ const handler = async (request: Request): Promise<Response> => {
       .gte("session_date", cycleStart)
       .lte("session_date", dateString(cycleEnd))
       .neq("form_path", "operator-entry")
+      .neq("form_path", "expired")
       .order("session_date");
     if (recordsError) return fail(recordsError, 400);
 
@@ -387,7 +388,7 @@ const handler = async (request: Request): Promise<Response> => {
       .eq("status", "confirmed")
       .maybeSingle();
     if (bookingError) return fail(bookingError, 400);
-    if (!record || record.form_path === "operator-entry") return json({ error: "No uploaded form is available for this booking" }, 404);
+    if (!record || record.form_path === "operator-entry" || record.form_path === "expired") return json({ error: "No uploaded form is available for this booking" }, 404);
     const { data, error } = await admin.storage
       .from("signed-forms")
       .createSignedUrl(record.form_path, 60, { download: true });

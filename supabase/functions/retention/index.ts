@@ -1,0 +1,171 @@
+// retention: weekly clean-up of old user forms and junk uploads, with an emailed backup first.
+//   1. find forms whose bookings are all older than RETENTION days (default 60) and uploads no booking uses
+//   2. email every one of them to the admin (a booking list as CSV + the files, split into <=17 MB mails)
+//   3. only if every backup mail was accepted: delete the files and mark the bookings' form as "expired"
+// Called by pg_cron (header x-retention-secret) or by an operator from the console (Bearer token).
+// Deploy with --no-verify-jwt: this function checks the secret / operator token itself.
+// Secrets used: GMAIL_USER, GMAIL_APP_PASSWORD (as send-mail); optional BACKUP_EMAIL (default: GMAIL_USER).
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
+
+const cors = { "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-retention-secret" };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const BUCKET = "signed-forms";
+const PART_BYTES = 17 * 1024 * 1024; // raw bytes per mail (Gmail's limit is 25 MB after encoding)
+const MAX_FILES_PER_RUN = 120; // the rest is picked up by the next run
+const MAX_MAILS_PER_RUN = 8;
+
+type Row = { kind: string; path: string; size: number; uploaded: string | null; booking_codes: string | null; session_from: string | null; session_to: string | null; users: string | null };
+
+const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+const fileLabel = (p: string) => p.split("/").pop() ?? p;
+const mb = (n: number) => (n / 1048576).toFixed(1) + " MB";
+
+const handler = async (request: Request): Promise<Response> => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (request.method !== "POST") return json({ error: "POST required" }, 405);
+  const { action } = await request.json().catch(() => ({}));
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+  // Who is calling: the schedule (secret) or a signed-in operator.
+  let source: "schedule" | "manual" | null = null;
+  const given = request.headers.get("x-retention-secret") || "";
+  if (given) {
+    const { data } = await admin.from("app_config").select("value").eq("key", "retention_secret").maybeSingle();
+    if (data?.value && given === data.value) source = "schedule";
+  }
+  if (!source) {
+    const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    if (token) {
+      const { data } = await admin.auth.getUser(token);
+      const user = data?.user;
+      if (user && !user.is_anonymous) {
+        const { data: profile } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
+        if (profile?.role === "operator" || profile?.role === "admin") source = "manual";
+      }
+    }
+  }
+  if (!source) return json({ error: "Unauthorized" }, 401);
+  if (action !== "preview" && action !== "run") return json({ error: "Unknown action" }, 400);
+
+  const { data: cfg } = await admin.from("app_config").select("value").eq("key", "retention_days").maybeSingle();
+  const days = Math.min(Math.max(parseInt(cfg?.value ?? "60", 10) || 60, 30), 3650);
+
+  const { data: rows, error } = await admin.rpc("retention_candidates", { p_days: days, p_orphan_days: 2 });
+  if (error) {
+    console.error("retention_candidates failed", error.message);
+    return json({ error: "The clean-up tables are not set up yet. Run supabase/retention.sql." }, 400);
+  }
+  const all: Row[] = rows ?? [];
+  const batch = all.slice(0, MAX_FILES_PER_RUN);
+  const bytes = batch.reduce((n, r) => n + (r.size || 0), 0);
+  const summary = {
+    retention_days: days,
+    found: all.length,
+    this_run: batch.length,
+    bytes,
+    expired_forms: batch.filter((r) => r.kind === "expired_form").length,
+    orphan_uploads: batch.filter((r) => r.kind === "orphan_upload").length,
+  };
+  if (action === "preview") return json({ ok: true, preview: true, ...summary });
+
+  const log = async (status: string, extra: { backup_mails?: number; files_deleted?: number; note?: string }) => {
+    const { error: e } = await admin.from("retention_log").insert({
+      source, retention_days: days, files_found: batch.length, bytes_found: bytes, status,
+      backup_mails: extra.backup_mails ?? 0, files_deleted: extra.files_deleted ?? 0, note: extra.note ?? null,
+    });
+    if (e) console.error("retention_log insert failed", e.message);
+  };
+  if (!batch.length) { await log("nothing_to_do", {}); return json({ ok: true, ...summary, deleted: 0, mails: 0 }); }
+
+  const gmailUser = Deno.env.get("GMAIL_USER") ?? "";
+  const gmailPass = (Deno.env.get("GMAIL_APP_PASSWORD") ?? "").replace(/\s+/g, "");
+  if (!gmailUser || !gmailPass) { await log("backup_failed", { note: "Mail is not set up" }); return json({ error: "Mail is not set up, so nothing was deleted." }, 503); }
+  const to = (Deno.env.get("BACKUP_EMAIL") || gmailUser).trim();
+  const fromName = (Deno.env.get("MAIL_FROM_NAME") ?? "Divisional EM Facility").replace(/["\r\n]/g, "");
+
+  // ---- 1. Backup mails (nothing is deleted unless all of them are accepted) ----
+  const parts: Row[][] = [];
+  let cur: Row[] = [], size = 0;
+  for (const r of batch) {
+    if (cur.length && size + (r.size || 0) > PART_BYTES) { parts.push(cur); cur = []; size = 0; }
+    cur.push(r); size += r.size || 0;
+  }
+  if (cur.length) parts.push(cur);
+  if (parts.length > MAX_MAILS_PER_RUN) { await log("backup_failed", { note: `Needs ${parts.length} mails; limit ${MAX_MAILS_PER_RUN}` }); return json({ error: "Too much to back up in one run; it will be split on the next run." }, 400); }
+
+  const csv = ["Kind,File,Size,Uploaded,Booking codes,Session from,Session to,Users"]
+    .concat(batch.map((r) => [r.kind, fileLabel(r.path), mb(r.size || 0), r.uploaded ?? "", r.booking_codes ?? "", r.session_from ?? "", r.session_to ?? "", r.users ?? ""].map(csvCell).join(",")))
+    .join("\n");
+
+  const client = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPass } } });
+  let mails = 0;
+  try {
+    for (let i = 0; i < parts.length; i++) {
+      const attachments: { filename: string; content: Uint8Array; contentType: string; encoding: "binary" }[] = [];
+      const missing: string[] = [];
+      let n = 0;
+      for (const r of parts[i]) {
+        const dl = await admin.storage.from(BUCKET).download(r.path);
+        if (dl.error || !dl.data) {
+          // A file that really does not exist cannot be backed up; any other failure stops the run before deleting anything.
+          if (/not found|does not exist|404/i.test(String(dl.error?.message ?? "") + String((dl.error as { statusCode?: string } | null)?.statusCode ?? ""))) { missing.push(fileLabel(r.path)); continue; }
+          throw new Error(`Could not read ${fileLabel(r.path)} for the backup: ${dl.error?.message ?? "no data"}`);
+        }
+        n++;
+        attachments.push({
+          filename: `${String(n).padStart(2, "0")}-${(r.booking_codes ?? "unattached").split(",")[0].trim()}-${fileLabel(r.path).replace(/^[0-9a-f-]{36}-/, "")}`.slice(0, 120),
+          content: new Uint8Array(await dl.data.arrayBuffer()),
+          contentType: dl.data.type || "application/octet-stream",
+          encoding: "binary",
+        });
+      }
+      if (i === 0) attachments.unshift({ filename: "backup-index.csv", content: new TextEncoder().encode(csv), contentType: "text/csv", encoding: "binary" });
+      const text =
+        `Backup before automatic deletion (part ${i + 1} of ${parts.length}).\n\n` +
+        `Files in this mail: ${parts[i].length}${missing.length ? ` (${missing.length} could not be read and are not attached: ${missing.join(", ")})` : ""}\n` +
+        `Run summary: ${summary.expired_forms} user forms older than ${days} days after their session, and ${summary.orphan_uploads} uploads not used by any booking; ${mb(bytes)} in total.\n` +
+        `The files are deleted from storage only after every part of this backup has been sent. The booking records stay; their form shows as removed.\n` +
+        (i === 0 ? `\nThe attached backup-index.csv lists every file in this run with its booking codes and users.\n` : "");
+      await client.send({
+        from: `${fromName} <${gmailUser}>`, to, subject: `[EM Facility backup] forms to be deleted (${i + 1}/${parts.length})`,
+        content: text, attachments,
+      });
+      mails++;
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("retention backup failed", msg);
+    await log("backup_failed", { backup_mails: mails, note: msg.slice(0, 300) });
+    return json({ error: "The backup mail could not be sent, so nothing was deleted." }, 502);
+  } finally {
+    try { await client.close(); } catch { /* ignore */ }
+  }
+
+  // ---- 2. Delete the files, then mark the bookings ----
+  const paths = batch.map((r) => r.path);
+  let deleted = 0;
+  for (let i = 0; i < paths.length; i += 50) {
+    const chunk = paths.slice(i, i + 50);
+    const { data, error: rmErr } = await admin.storage.from(BUCKET).remove(chunk);
+    if (rmErr) { console.error("retention remove failed", rmErr.message); await log("delete_failed", { backup_mails: mails, files_deleted: deleted, note: rmErr.message.slice(0, 300) }); return json({ error: "The backup was sent but some files could not be deleted.", deleted }, 500); }
+    deleted += (data ?? []).length;
+  }
+  const { error: finishErr } = await admin.rpc("retention_finish", { p_paths: paths });
+  if (finishErr) console.error("retention_finish failed", finishErr.message);
+  await log("ok", { backup_mails: mails, files_deleted: deleted, note: all.length > batch.length ? `${all.length - batch.length} more waiting for the next run` : undefined });
+  return json({ ok: true, ...summary, mails, deleted });
+};
+
+// CORS: only the facility site (and localhost for development) may call this from a browser.
+const ALLOWED_ORIGINS = new Set(["https://tem-booking-page-tapo.onrender.com", ...(Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((x) => x.trim()).filter(Boolean)]);
+const originAllowed = (o: string) => ALLOWED_ORIGINS.has(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+Deno.serve(async (request) => {
+  const res = await handler(request);
+  const origin = request.headers.get("Origin") ?? "";
+  const headers = new Headers(res.headers);
+  if (origin && originAllowed(origin)) headers.set("Access-Control-Allow-Origin", origin);
+  headers.set("Vary", "Origin");
+  return new Response(res.body, { status: res.status, headers });
+});
