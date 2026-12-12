@@ -1,4 +1,24 @@
 services:
+  # NEW: the site as a Render Static Site. Served from Render's global CDN, no server to
+  # sleep or overload during the Friday-noon rush. The build copies only the public
+  # files into dist/ (the repo's SQL, scripts and docs are not published).
+  - type: web
+    name: tem-booking-static
+    runtime: static
+    buildCommand: >-
+      rm -rf dist && mkdir dist &&
+      cp EM_Facility_final.html dist/index.html &&
+      cp EM_Facility_final.html operator.html styles.css script.js operator.js fx.js sop_nstem_updated.pdf sop_ultramicrotome_fullpage.pdf dist/ &&
+      cp -R assets dist/assets
+    staticPublishPath: dist
+    autoDeployTrigger: commit
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=86400
+
+  # OLD: the Docker web service (free plan: sleeps when idle, little CPU). Keep it until
+  # the static site is confirmed working, then delete it in the Render dashboard.
   - type: web
     name: tem-booking-page
     runtime: docker
