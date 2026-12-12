@@ -1702,3 +1702,16 @@ html[data-theme=dark] .dash-stat .ds-ico{background:color-mix(in srgb,var(--sc) 
 .sidebar .brand-sub{color:#c4cdf0}
 .sidebar .nav-label{color:#eef2ff}
 @media(max-width:980px){.sidebar::before,.op-page .sidebar::before{opacity:.18 !important}.sidebar .nav-item{background:rgba(8,16,52,.5)}.sidebar .nav-item.active{background:rgba(94,128,255,.42)}}
+
+/* v79: header buttons — no filled highlight; a light spreads from the centre on click, a small glowing dot marks the selected one */
+.sidebar .nav-item{position:relative;overflow:hidden}
+.sidebar .nav-item.active,.sidebar .nav-item.active:hover{background:transparent !important;box-shadow:none !important;color:#fff !important}
+.sidebar .nav-item:not(.active){background:transparent !important}
+.sidebar .nav-item:not(.active):hover{background:rgba(255,255,255,.08) !important}
+.sidebar .nav-item.active svg{filter:drop-shadow(0 0 6px rgba(150,180,255,.9))}
+.sidebar .nav-item.active::after{content:"";position:absolute;width:6px;height:6px;border-radius:50%;background:#bcd0ff;box-shadow:0 0 10px 3px rgba(130,165,255,.85);left:7px;top:50%;margin-top:-3px}
+.nav-ripple{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(255,255,255,.85) 0,rgba(140,170,255,.45) 40%,rgba(120,150,255,0) 70%);animation:navRipple .75s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes navRipple{from{transform:scale(1);opacity:.95}to{transform:scale(18);opacity:0}}
+@media(max-width:980px){
+  .sidebar .nav-item.active::after{left:50%;top:auto;bottom:5px;margin:0 0 0 -3px}
+}
