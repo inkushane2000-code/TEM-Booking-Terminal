@@ -1908,3 +1908,17 @@ html[data-theme=dark] *{scrollbar-color:rgba(111,144,245,.5) transparent}
 
 /* v94: calmer lunch tag in dark mode */
 html[data-theme=dark] .lunch-tag{background:#3a2d12;color:#e8c47a;border:1px solid #6a4a14;box-shadow:none}
+
+/* v96 holiday PDF upload + review */
+.holiday-upload{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
+.holiday-upload .btn{width:auto}
+.holiday-upload-hint{font-size:12.5px;color:var(--muted)}
+.holiday-review{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0 14px;display:grid;gap:8px}
+.holiday-review-row{display:grid;grid-template-columns:22px 150px 1fr auto;gap:10px;align-items:center;font-size:13px}
+.holiday-review-row input[type=date],.holiday-review-row input[type=text]{min-width:0}
+.holiday-review-row.is-warn{background:rgba(220,140,0,.08);border-radius:8px}
+.holiday-review-tag{font-size:12px;color:var(--muted)}
+.holiday-review-row.is-warn .holiday-review-tag{color:#9a5b00}
+.holiday-review-actions{display:flex;gap:10px;margin-top:6px}
+.holiday-review-actions .btn{width:auto}
+@media (max-width:680px){.holiday-review-row{grid-template-columns:22px 1fr}.holiday-review-row input[type=text],.holiday-review-tag{grid-column:2}}

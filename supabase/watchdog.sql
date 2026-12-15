@@ -100,6 +100,15 @@ begin
     'detail', case when last_at is null then 'never ran' when last_at < now() - interval '40 hours' then 'last checked ' || to_char(last_at at time zone 'Asia/Kolkata', 'DD Mon HH24:MI') || ' IST'
       when n > 0 then 'needs attention: ' || codes else 'checked ' || to_char(last_at at time zone 'Asia/Kolkata', 'DD Mon HH24:MI') || ' IST' end);
 
+  -- 5b. calendar readiness for the new year: from 15 Dec next year's holidays should be loaded; from 5 Jan this year's must be
+  select count(*) into n from public.holidays where holiday_date >= make_date(extract(year from ist)::int + 1, 1, 1) and holiday_date < make_date(extract(year from ist)::int + 2, 1, 1);
+  select count(*) into m from public.holidays where holiday_date >= make_date(extract(year from ist)::int, 1, 1) and holiday_date < make_date(extract(year from ist)::int + 1, 1, 1);
+  out := out || jsonb_build_object('key', 'calendar', 'label', 'Holiday calendar for the new year',
+    'status', case when extract(month from ist) = 1 and extract(day from ist) >= 5 and m < 8 then 'fail'
+                   when extract(month from ist) = 12 and extract(day from ist) >= 15 and n < 8 then 'warn' else 'ok' end,
+    'detail', case when extract(month from ist) = 12 and n < 8 then 'next year has ' || n || ' holidays loaded so far; the daily IISc check keeps looking (upload the PDF in Operator Console > Holidays if it is not published)'
+                   when extract(month from ist) = 1 and m < 8 then 'this year has only ' || m || ' holidays loaded; January bookings are not holiday-protected' else m || ' holidays this year, ' || n || ' next year' end);
+
   -- 6. operator broadcast mails that had failures
   select coalesce(sum(failed), 0) into n from public.mail_log where created_at > now() - interval '3 days';
   out := out || jsonb_build_object('key', 'broadcast', 'label', 'Operator broadcast mails (3 days)', 'status', case when n > 0 then 'warn' else 'ok' end, 'detail', case when n > 0 then n || ' recipients failed' else 'no failures' end);

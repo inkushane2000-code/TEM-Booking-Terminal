@@ -133,6 +133,18 @@ export function parseHolidayText(text: string, expectedYear: number): ParseResul
   return { ok: true, year: expectedYear, holidays: holidays.map(({ holiday_date, name }) => ({ holiday_date, name })) };
 }
 
+/** Safety checks for a list read by something other than the text parser (e.g. the AI reader). Every date needs its printed weekday. */
+export function checkHolidayList(holidays: ParsedHoliday[], expectedYear: number): { ok: true } | { ok: false; reason: string } {
+  if (holidays.length < 8 || holidays.length > 30) return { ok: false, reason: `Found ${holidays.length} holidays; a normal IISc list has about 15–20.` };
+  if (holidays.some((h) => !h.holiday_date.startsWith(`${expectedYear}-`))) return { ok: false, reason: `Some dates are not in ${expectedYear}.` };
+  if (new Set(holidays.map((h) => h.holiday_date)).size !== holidays.length) return { ok: false, reason: "The same date appears twice." };
+  const noDay = holidays.filter((h) => !h.weekday || !WEEKDAYS.includes(h.weekday));
+  if (noDay.length) return { ok: false, reason: "Some dates have no readable weekday next to them, so they cannot be checked." };
+  const wrong = holidays.filter((h) => weekdayOf(h.holiday_date) !== h.weekday);
+  if (wrong.length) return { ok: false, reason: "Date/weekday mismatch: " + wrong.map((h) => `${h.name} ${h.holiday_date} is not a ${h.weekday!.replace(/^./, (c) => c.toUpperCase())}`).join("; ") };
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------------------
 // Sync: fetch, parse, save. Works with the service-role Supabase client.
 // ---------------------------------------------------------------------------
@@ -148,6 +160,8 @@ export type YearReport = {
   removed?: number;
   bookingsOnNewHolidays?: number;
 };
+
+export type AiReader = (bytes: Uint8Array, year: number) => Promise<{ ok: true; holidays: ParsedHoliday[] } | { ok: false; reason: string }>;
 
 export const sourceFor = (year: number) => `IISc PRO ${year}`;
 
@@ -177,6 +191,8 @@ export async function syncIiscHolidays(opts: {
   fetchImpl?: typeof fetch;
   now?: Date;
   force?: boolean;
+  /** Optional reader for scanned PDFs (see _shared/pdf-vision.ts); only used when the text parser fails. */
+  aiReader?: AiReader;
 }): Promise<YearReport[]> {
   const { db, extractPdfText } = opts;
   const fetchImpl = opts.fetchImpl ?? fetch;
@@ -222,7 +238,7 @@ export async function syncIiscHolidays(opts: {
       reports.push({ year, status: "unchanged", message: `${year} list already loaded.`, pdf_url: link.url });
       continue;
     }
-    reports.push(await syncYear(db, fetchImpl, extractPdfText, link));
+    reports.push(await syncYear(db, fetchImpl, extractPdfText, link, opts.aiReader));
   }
   await logReports(db, reports, now);
   return reports;
@@ -233,14 +249,26 @@ async function syncYear(
   fetchImpl: typeof fetch,
   extractPdfText: (bytes: Uint8Array) => Promise<string>,
   link: PdfLink,
+  aiReader?: AiReader,
 ): Promise<YearReport> {
   const { year, url } = link;
   let parsed: ParseResult;
+  let viaAi = false;
   try {
     const res = await fetchRetry(fetchImpl, url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const text = await extractPdfText(new Uint8Array(await res.arrayBuffer()));
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const text = await extractPdfText(bytes);
     parsed = parseHolidayText(text, year);
+    // A scanned PDF (pictures only) or an unreadable layout: let the AI reader try, behind the same checks.
+    if (!parsed.ok && aiReader) {
+      const why = parsed.reason;
+      try {
+        const ai = await aiReader(bytes, year);
+        if (ai.ok) { parsed = { ok: true, year, holidays: ai.holidays }; viaAi = true; }
+        else parsed = { ok: false, year, holidays: [], reason: `${why} The AI reader also could not confirm the list (${ai.reason})` };
+      } catch (e) { parsed = { ok: false, year, holidays: [], reason: `${why} The AI reader was not available (${(e as Error).message}).` }; }
+    }
   } catch (error) {
     return { year, status: "failed", message: `Could not read the ${year} PDF: ${(error as Error).message}`, pdf_url: url };
   }
@@ -287,7 +315,7 @@ async function syncYear(
   return {
     year,
     status: "ok",
-    message: `Read ${parsed.holidays.length} IISc holidays for ${year}` +
+    message: `Read ${parsed.holidays.length} IISc holidays for ${year}${viaAi ? " from the scanned PDF (AI reader, every date matched its printed weekday)" : ""}` +
       (newDates.length ? ` (${newDates.length} new)` : "") +
       (stale.length ? `; removed ${stale.length} date(s) no longer on the list` : "") +
       (bookingsOnNewHolidays ? `. ${bookingsOnNewHolidays} existing booking(s) fall on the new holidays and were kept — contact those users.` : "."),

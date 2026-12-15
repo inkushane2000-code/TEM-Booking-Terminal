@@ -716,8 +716,8 @@
     // From mid-December, a missing next-year list means January bookings are not holiday-protected.
     const late=new Date().getMonth()===11&&new Date().getDate()>=15;
     box.innerHTML=rows.map(r=>{
-      const warn=r.status==='needs_review'||r.status==='failed'||(r.year===year&&r.status!=='ok')||(r.year===year+1&&late&&r.status!=='ok');
-      return `<div class="sync-row${warn?' is-warn':''}"><b>${r.year}</b> <span class="sync-badge sync-${esc(r.status)}">${esc(SYNC_LABEL[r.status]||r.status)}</span> <span class="sync-msg">${esc(r.message)}${r.pdf_url?` <a href="${esc(r.pdf_url)}" target="_blank" rel="noopener">PDF</a>`:''}</span></div>`;
+      const have=Object.keys(holidays).filter(d=>d.startsWith(r.year+'-')).length>=8;const warn=!have&&(r.status==='needs_review'||r.status==='failed'||(r.year===year&&r.status!=='ok')||(r.year===year+1&&late&&r.status!=='ok'));
+      return `<div class="sync-row${warn?' is-warn':''}"><b>${r.year}</b> <span class="sync-badge sync-${esc(have&&r.status!=='ok'?'ok':r.status)}">${esc(have&&r.status!=='ok'?'Loaded':SYNC_LABEL[r.status]||r.status)}</span> <span class="sync-msg">${esc(have&&r.status!=='ok'?`${Object.keys(holidays).filter(d=>d.startsWith(r.year+'-')).length} holidays are loaded (added by hand or from an uploaded PDF).`:r.message)}${r.pdf_url?` <a href="${esc(r.pdf_url)}" target="_blank" rel="noopener">PDF</a>`:''}</span></div>`;
     }).join('')+`<div class="sync-when">Last checked ${esc(fmt(rows.map(r=>r.checked_at).filter(Boolean).sort().pop()))} · checks twice a day (07:00 and 19:00)</div>`;
   }
   async function loadHolidaySync(){
@@ -734,6 +734,47 @@
     }catch(error){console.error(error);showToast(error.message||'IISc check failed.');}
     finally{btn.disabled=false;btn.textContent='Check IISc now';}
   };
+  // Operator: upload a scanned holiday PDF, read it, review, then add the chosen dates
+  let holidayReviewRows=[];
+  function renderHolidayReview(res){
+    const box=$('holidayReview');if(!box)return;
+    const rows=[...(res.holidays||[]).map(r=>({...r,restricted:false})),...(res.restricted||[]).map(r=>({...r,restricted:true}))];
+    holidayReviewRows=rows;
+    if(!rows.length){box.hidden=false;box.innerHTML='<div class="empty-state">No holidays could be read from that PDF. Add them by hand below.</div>';return;}
+    const dayName=d=>{try{return new Date(d+'T00:00:00').toLocaleDateString('en-GB',{weekday:'long'});}catch(e){return '';}};
+    box.hidden=false;
+    box.innerHTML=`<div class="op-hint"><b>Check these before adding.</b> Dates whose weekday does not match the PDF are marked and left unticked. Restricted holidays are unticked (students can still book those days). You can correct a date or name.</div>`+
+      rows.map((r,i)=>{const have=!!holidays[r.date];const warn=!r.weekday_ok;
+        return `<div class="holiday-review-row${warn?' is-warn':''}"><input type="checkbox" data-i="${i}" ${(!r.restricted&&!warn&&!have)?'checked':''} aria-label="Add ${esc(r.name)}"><input type="date" data-d="${i}" value="${esc(r.date)}"><input type="text" data-n="${i}" value="${esc(r.name)}" maxlength="120"><span class="holiday-review-tag">${have?'Already a holiday':r.restricted?'Restricted':warn?'Weekday mismatch ('+esc(r.weekday||'none')+' printed, '+esc(dayName(r.date))+')':esc(dayName(r.date))}</span></div>`;}).join('')+
+      `<div class="holiday-review-actions"><button class="btn btn-primary" id="holidayReviewAdd" type="button">Add ticked holidays</button><button class="btn btn-secondary" id="holidayReviewCancel" type="button">Cancel</button></div>`;
+    $('holidayReviewCancel').onclick=()=>{box.hidden=true;box.innerHTML='';};
+    $('holidayReviewAdd').onclick=async(e)=>{
+      const btn=e.currentTarget;const picks=[...box.querySelectorAll('input[type=checkbox]:checked')].map(c=>{const i=c.dataset.i;return {date:box.querySelector(`[data-d="${i}"]`).value,name:box.querySelector(`[data-n="${i}"]`).value.trim()};}).filter(p=>p.date&&p.name);
+      if(!picks.length){showToast('Tick at least one holiday.');return;}
+      btn.disabled=true;btn.textContent='Adding…';let done=0,kept=0;
+      try{
+        for(const p of picks){const r=await adminBookingRequest('holiday-set',{holiday_date:p.date,name:p.name,enabled:true});done++;kept+=r.existingBookings||0;}
+        await refreshOperatorData();renderHolidayAdmin();box.hidden=true;box.innerHTML='';
+        showToast(`${done} holiday${done===1?'':'s'} added.`+(kept?` ${kept} existing booking(s) fall on them and were kept; contact those users.`:''));
+      }catch(error){console.error(error);showToast(error.message||'Holidays could not be saved.');btn.disabled=false;btn.textContent='Add ticked holidays';}
+    };
+  }
+  if($('btnUploadHolidayPdf')){
+    $('btnUploadHolidayPdf').onclick=()=>$('holidayPdfFile').click();
+    $('holidayPdfFile').onchange=async(e)=>{
+      const file=e.target.files[0];e.target.value='';if(!file)return;
+      const msg=$('holidayUploadMsg'),btn=$('btnUploadHolidayPdf');
+      if(file.size>5*1024*1024){msg.textContent='Choose a PDF smaller than 5 MB.';return;}
+      btn.disabled=true;msg.textContent='Reading the PDF… this takes about half a minute.';
+      try{
+        const b64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]||'');fr.onerror=()=>no(new Error('That file could not be read.'));fr.readAsDataURL(file);});
+        const res=await adminBookingRequest('holiday-read-pdf',{pdf_base64:b64});
+        msg.textContent=`Read ${(res.holidays||[]).length} holidays${res.year?' for '+res.year:''}. Please check them below.`;
+        renderHolidayReview(res);
+      }catch(error){console.error(error);msg.textContent=error.message||'The PDF could not be read.';}
+      finally{btn.disabled=false;}
+    };
+  }
   async function setHoliday(date,name,enabled){
     if(!enabled&&!confirm(`Remove the holiday on ${date}? Students will be able to book that day, and the daily IISc check will not add it back.`))return;
     try{

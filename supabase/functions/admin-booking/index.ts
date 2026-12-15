@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { syncIiscHolidays } from "../_shared/iisc-holidays.ts";
 import { extractPdfText } from "../_shared/pdf-text.ts";
+import { aiConfigured, readAndCheck, readHolidaysWithAI } from "../_shared/pdf-vision.ts";
 
 const cors = { "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -264,8 +265,30 @@ const handler = async (request: Request): Promise<Response> => {
   }
   if (action === "holiday-sync") {
     // "Check IISc now" in the Operator Console: re-read the PDFs even if unchanged.
-    const reports = await syncIiscHolidays({ db: admin, extractPdfText, force: true });
+    const reports = await syncIiscHolidays({ db: admin, extractPdfText, force: true, aiReader: aiConfigured() ? readAndCheck : undefined });
     return json({ reports });
+  }
+  if (action === "holiday-read-pdf") {
+    // "Upload holiday PDF" in the Operator Console: read a scanned list and return it for the operator to review. Nothing is saved here.
+    if (!aiConfigured()) return json({ error: "The scanned-PDF reader is not set up yet (the ANTHROPIC_API_KEY secret). See supabase/HOLIDAY_PDF.md." }, 400);
+    const b64 = typeof booking?.pdf_base64 === "string" ? booking.pdf_base64 : "";
+    if (!b64 || b64.length > 8_000_000) return json({ error: "Choose a PDF smaller than 5 MB." }, 400);
+    let bytes: Uint8Array;
+    try { bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch { return json({ error: "That file could not be read." }, 400); }
+    if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") return json({ error: "That is not a PDF file." }, 400);
+    try {
+      const read = await readHolidaysWithAI(bytes);
+      const WD = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+      const mark = (list: { holiday_date: string; name: string; weekday?: string }[]) => list.map((h) => ({
+        date: h.holiday_date, name: h.name, weekday: h.weekday ?? "",
+        // true when the date really falls on the weekday printed in the PDF; false means the read is doubtful
+        weekday_ok: !!h.weekday && WD[new Date(h.holiday_date + "T00:00:00Z").getUTCDay()] === h.weekday,
+      }));
+      return json({ year: read.year, holidays: mark(read.holidays), restricted: mark(read.restricted) });
+    } catch (e) {
+      console.error("holiday-read-pdf failed", e instanceof Error ? e.message : String(e));
+      return json({ error: "The PDF could not be read: " + (e instanceof Error ? e.message : "unknown error") }, 502);
+    }
   }
   if (action === "holiday-sync-status") {
     const { data, error } = await admin.from("holiday_sync_log").select("*").order("year");

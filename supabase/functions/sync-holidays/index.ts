@@ -4,6 +4,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { syncIiscHolidays } from "../_shared/iisc-holidays.ts";
 import { extractPdfText } from "../_shared/pdf-text.ts";
+import { aiConfigured, readAndCheck } from "../_shared/pdf-vision.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -14,6 +15,6 @@ Deno.serve(async (request) => {
   const given = request.headers.get("x-sync-secret") || "";
   const { data } = await db.from("app_config").select("value").eq("key", "holiday_sync_secret").maybeSingle();
   if (!data?.value || given !== data.value) return json({ error: "Unauthorized" }, 401);
-  const reports = await syncIiscHolidays({ db, extractPdfText });
+  const reports = await syncIiscHolidays({ db, extractPdfText, aiReader: aiConfigured() ? readAndCheck : undefined });
   return json({ reports });
 });
