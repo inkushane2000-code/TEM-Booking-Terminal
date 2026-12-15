@@ -24,6 +24,35 @@ const slotRank = (s: number) => SLOT_ORDER.indexOf(s);
 
 type Row = { id: string; booking_code: string; user_name: string; email: string; instrument_id: string; session_date: string; slot: number };
 
+
+// ---- calendar file (.ics): opens in Google/Apple/Outlook calendars. Times are sent in UTC so every app agrees. ----
+const SLOT_START_MIN = [570, 630, 690, 840, 900, 960, 750]; // minutes after midnight IST, same index as SLOT_LABELS
+const icsText = (v: string) => v.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const fold = (line: string) => { const out: string[] = []; let l = line; while (l.length > 73) { out.push(l.slice(0, 73)); l = " " + l.slice(73); } out.push(l); return out.join("\r\n"); };
+const icsStamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+function slotUtc(dateIso: string, slot: number, plusMin = 0): Date {
+  const [y, m, d] = dateIso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 0, (SLOT_START_MIN[slot] ?? 570) - 330 + plusMin)); // IST = UTC+5:30
+}
+function buildIcs(rows: Row[], names: Record<string, string>, cancel: boolean): string {
+  const now = icsStamp(new Date());
+  const events = rows.map((r) => [
+    "BEGIN:VEVENT",
+    `UID:${r.booking_code}@em-facility.iisc.ac.in`,
+    `DTSTAMP:${now}`,
+    `DTSTART:${icsStamp(slotUtc(r.session_date, r.slot))}`,
+    `DTEND:${icsStamp(slotUtc(r.session_date, r.slot, 60))}`,
+    `SUMMARY:${icsText("EM Facility: " + (names[r.instrument_id] ?? r.instrument_id))}`,
+    `LOCATION:${icsText("Divisional Electron Microscopy Facility, Division of Biological Sciences, IISc Bengaluru")}`,
+    `DESCRIPTION:${icsText("Booking " + r.booking_code + ". Manage or cancel at " + SITE)}`,
+    `STATUS:${cancel ? "CANCELLED" : "CONFIRMED"}`,
+    `SEQUENCE:${cancel ? 1 : 0}`,
+    ...(cancel ? [] : ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:EM Facility session in 30 minutes", "TRIGGER:-PT30M", "END:VALARM"]),
+    "END:VEVENT",
+  ].map(fold).join("\r\n"));
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//IISc Divisional EM Facility//Booking//EN", "CALSCALE:GREGORIAN", `METHOD:${cancel ? "CANCEL" : "PUBLISH"}`, ...events, "END:VCALENDAR"].join("\r\n") + "\r\n";
+}
+
 function wrap(title: string, intro: string, rows: Row[], names: Record<string, string>, outro: string) {
   const list = [...rows].sort((a, b) => a.session_date.localeCompare(b.session_date) || slotRank(a.slot) - slotRank(b.slot));
   const items = list.map((r) =>
@@ -113,21 +142,24 @@ const handler = async (request: Request): Promise<Response> => {
     for (const [to, list] of groups) {
       if (sent >= MAX_REMINDER_MAILS) break;
       let subject: string, content: { html: string; text: string };
+      let attachments: { filename: string; content: string; contentType: string }[] = [];
       const manage = `You can see or cancel bookings at <a href="${SITE}">${SITE}</a>. Replies to this mail reach the facility.`;
       if (action === "confirm") {
         subject = list.length > 1 ? "Your EM Facility bookings are confirmed" : "Your EM Facility booking is confirmed";
         content = wrap("Booking confirmed", "Your booking at the Divisional EM Facility is confirmed:", list, names,
-          `Please bring your signed form's original if the facility asked for it, and arrive a few minutes early. If you cannot come, please cancel on the booking page so someone else can use the slot. ${manage}`);
+          `Please bring your signed form's original if the facility asked for it, and arrive a few minutes early. If you cannot come, please cancel on the booking page so someone else can use the slot. The attached calendar file (booking.ics) adds the session to your calendar: open it on your phone or computer. ${manage}`);
+        attachments = [{ filename: "booking.ics", content: buildIcs(list, names, false), contentType: "text/calendar; charset=utf-8; method=PUBLISH" }];
       } else if (action === "cancel") {
         subject = "Your EM Facility booking was cancelled";
-        content = wrap("Booking cancelled", "This booking has been cancelled and the slot is open again:", list, names, `If this was a mistake, please book again on the site. ${manage}`);
+        content = wrap("Booking cancelled", "This booking has been cancelled and the slot is open again:", list, names, `If this was a mistake, please book again on the site. Open the attached calendar file (cancelled.ics) to remove the session from your calendar. ${manage}`);
+        attachments = [{ filename: "cancelled.ics", content: buildIcs(list, names, true), contentType: "text/calendar; charset=utf-8; method=CANCEL" }];
       } else {
         subject = list.length > 1 ? "Reminder: EM Facility sessions tomorrow" : "Reminder: your EM Facility session is tomorrow";
         content = wrap("Session reminder", "This is a reminder of your session at the Divisional EM Facility tomorrow:", list, names,
           `Please arrive a few minutes early. If you cannot come, please cancel on the booking page so someone else can use the slot. ${manage}`);
       }
       try {
-        await transporter.sendMail({ from: `${fromName} <${gmailUser}>`, to, replyTo, subject, text: content.text, html: content.html });
+        await transporter.sendMail({ from: `${fromName} <${gmailUser}>`, to, replyTo, subject, text: content.text, html: content.html, attachments });
         sent++;
         await admin.from("bookings").update({ [col]: new Date().toISOString() }).in("id", list.map((r) => r.id));
       } catch (e) {

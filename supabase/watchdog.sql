@@ -35,10 +35,10 @@ declare
   k int; last_at timestamptz;
 begin
   -- 1. scheduled jobs exist, are active, and ran recently
-  for r in select * from (values ('booking-reminders', 26), ('iisc-holiday-sync', 14), ('retention-cleanup', 26), ('watchdog-morning', 26), ('watchdog-evening', 26)) as t(job, hrs) loop
+  for r in select * from (values ('booking-reminders', 26), ('iisc-holiday-sync', 14), ('retention-cleanup', 26), ('watchdog-morning', 26), ('watchdog-evening', 26), ('data-backup-weekly', 180)) as t(job, hrs) loop
     select j.jobid, j.active into last_run from cron.job j where j.jobname = r.job;
     if not found then
-      out := out || jsonb_build_object('key', 'job:' || r.job, 'label', 'Schedule ' || r.job, 'status', case when r.job like 'watchdog%' then 'ok' else 'fail' end, 'detail', case when r.job like 'watchdog%' then 'not scheduled yet' else 'the scheduled job is missing' end);
+      out := out || jsonb_build_object('key', 'job:' || r.job, 'label', 'Schedule ' || r.job, 'status', case when (r.job like 'watchdog%' or r.job like 'data-backup%') then 'ok' else 'fail' end, 'detail', case when (r.job like 'watchdog%' or r.job like 'data-backup%') then 'not scheduled yet' else 'the scheduled job is missing' end);
       continue;
     end if;
     if not last_run.active then
@@ -47,7 +47,7 @@ begin
     end if;
     select s.status, s.start_time, s.return_message into last_run from cron.job_run_details s join cron.job j on j.jobid = s.jobid where j.jobname = r.job order by s.start_time desc limit 1;
     if not found then
-      out := out || jsonb_build_object('key', 'job:' || r.job, 'label', 'Schedule ' || r.job, 'status', case when r.job like 'watchdog%' then 'ok' else 'warn' end, 'detail', 'no run yet');
+      out := out || jsonb_build_object('key', 'job:' || r.job, 'label', 'Schedule ' || r.job, 'status', case when (r.job like 'watchdog%' or r.job like 'data-backup%') then 'ok' else 'warn' end, 'detail', 'no run yet');
     elsif last_run.start_time < now() - make_interval(hours => r.hrs) then
       out := out || jsonb_build_object('key', 'job:' || r.job, 'label', 'Schedule ' || r.job, 'status', 'fail', 'detail', 'last ran ' || to_char(last_run.start_time at time zone 'Asia/Kolkata', 'DD Mon HH24:MI') || ' IST, which is too long ago');
     elsif last_run.status <> 'succeeded' then
@@ -109,6 +109,22 @@ begin
                    when extract(month from ist) = 12 and extract(day from ist) >= 15 and n < 8 then 'warn' else 'ok' end,
     'detail', case when extract(month from ist) = 12 and n < 8 then 'next year has ' || n || ' holidays loaded so far; the daily IISc check keeps looking; if the list is published but scanned, press Read IISc''s list in Operator Console > Holidays'
                    when extract(month from ist) = 1 and m < 8 then 'this year has only ' || m || ' holidays loaded; January bookings are not holiday-protected' else m || ' holidays this year, ' || n || ' next year' end);
+
+  -- 5d. weekly data backup (bookings, PIs, holidays...)
+  begin
+    select * into last_run from public.data_backup_log order by ran_at desc limit 1;
+    if not found then
+      out := out || jsonb_build_object('key', 'databackup', 'label', 'Weekly data backup', 'status', 'warn', 'detail', 'no backup has run yet (the first is Sunday 02:00 IST, or press Run backup now in Operator Console > System)');
+    elsif last_run.status = 'failed' and last_run.ran_at > now() - interval '3 days' then
+      out := out || jsonb_build_object('key', 'databackup', 'label', 'Weekly data backup', 'status', 'fail', 'detail', 'last run failed: ' || coalesce(left(last_run.note, 150), ''));
+    elsif last_run.ran_at < now() - interval '9 days' then
+      out := out || jsonb_build_object('key', 'databackup', 'label', 'Weekly data backup', 'status', 'fail', 'detail', 'last backup was ' || to_char(last_run.ran_at at time zone 'Asia/Kolkata', 'DD Mon') || ', over 9 days ago');
+    else
+      out := out || jsonb_build_object('key', 'databackup', 'label', 'Weekly data backup', 'status', 'ok', 'detail', 'last backup ' || to_char(last_run.ran_at at time zone 'Asia/Kolkata', 'DD Mon HH24:MI') || ' IST, ' || coalesce((last_run.tables->>'bookings'), '?') || ' bookings');
+    end if;
+  exception when undefined_table then
+    out := out || jsonb_build_object('key', 'databackup', 'label', 'Weekly data backup', 'status', 'warn', 'detail', 'not set up yet (run supabase/data_backup.sql)');
+  end;
 
   -- 6. operator broadcast mails that had failures
   select coalesce(sum(failed), 0) into n from public.mail_log where created_at > now() - interval '3 days';
