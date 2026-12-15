@@ -32,10 +32,14 @@ declare const EdgeRuntime: any;
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-async function getDays(): Promise<number> {
-  const { data: cfg } = await admin.from("app_config").select("value").eq("key", "retention_days").maybeSingle();
-  return Math.min(Math.max(parseInt(cfg?.value ?? "60", 10) || 60, 30), 3650);
+// Monthly rule (kept in step with public.retention_cutoff in supabase/retention_monthly.sql): a month's forms are
+// removed on the 15th of the month after next (December -> 15 February). Returns the first day that is still kept.
+function cutoffDate(): string {
+  const ist = new Date(Date.now() + 5.5 * 3600000); // IST wall clock
+  const back = ist.getUTCDate() >= 15 ? 1 : 2;
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() - back, 1)).toISOString().slice(0, 10);
 }
+async function getDays(): Promise<number> { return 0; } // unused by the database function now; kept for the log column
 
 // Group the due files into mails of ~PART_BYTES, at most MAX_MAILS_PER_RUN of them per invocation.
 function plan(all: Row[]): Row[][] {
@@ -131,7 +135,7 @@ async function runBatch(source: "schedule" | "manual"): Promise<Outcome> {
       const text =
         `Backup before automatic deletion.\n\n` +
         `Files in the zip: ${parts[i].length}${missing.length ? ` (${missing.length} could not be read and are not in the zip: ${missing.join(", ")})` : ""}; ${mb(bytes)}.\n` +
-        `These are user forms older than ${days} days after their session, or uploads not used by any booking. They are deleted from storage only after this mail was accepted. The booking records stay; their form shows as removed.\n` +
+        `These are user forms from sessions before ${cutoffDate()} (a month\'s forms are removed on the 15th of the month after next), or uploads not used by any booking. They are deleted from storage only after this mail was accepted. The booking records stay; their form shows as removed.\n` +
         `\nThe attached zip contains the files and an index.csv listing each file with its booking codes and users. To restore a form, unzip it and upload the file again.\n` +
         (remaining > 0 ? `\n${remaining} more files are waiting; further backup mails follow.\n` : "");
       await transporter.sendMail({
@@ -227,7 +231,7 @@ const handler = async (request: Request): Promise<Response> => {
   }
   const all: Row[] = rows ?? [];
   const summary = {
-    retention_days: days,
+    kept_from: cutoffDate(),
     found: all.length,
     bytes: all.reduce((n, r) => n + (r.size || 0), 0),
     expired_forms: all.filter((r) => r.kind === "expired_form").length,
