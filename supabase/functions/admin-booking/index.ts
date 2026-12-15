@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { syncIiscHolidays } from "../_shared/iisc-holidays.ts";
+import { findHolidayPdfLinks, HOLIDAY_PAGE, syncIiscHolidays } from "../_shared/iisc-holidays.ts";
 import { extractPdfText } from "../_shared/pdf-text.ts";
+import { aiConfigured, readAndCheck } from "../_shared/pdf-vision.ts";
 
 const cors = { "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -264,8 +265,28 @@ const handler = async (request: Request): Promise<Response> => {
   }
   if (action === "holiday-sync") {
     // "Check IISc now" in the Operator Console: re-read the PDFs even if unchanged.
-    const reports = await syncIiscHolidays({ db: admin, extractPdfText, force: true });
+    const reports = await syncIiscHolidays({ db: admin, extractPdfText, force: true, aiReader: aiConfigured() ? readAndCheck : undefined });
     return json({ reports });
+  }
+  if (action === "holiday-fetch-pdf") {
+    // "Read IISc's list" in the Operator Console: the browser cannot fetch iisc.ac.in itself, so this hands it the published PDF.
+    const year = Number(booking?.year);
+    if (!Number.isInteger(year) || year < 2020 || year > 2100) return json({ error: "A valid year is required" }, 400);
+    try {
+      const page = await fetch(HOLIDAY_PAGE, { headers: { "User-Agent": "Mozilla/5.0 (compatible; EM-Facility-Booking/1.0)" }, signal: AbortSignal.timeout(25_000) });
+      if (!page.ok) throw new Error(`HTTP ${page.status}`);
+      const link = findHolidayPdfLinks(await page.text()).find((l) => l.year === year);
+      if (!link) return json({ error: `IISc has not published the ${year} list yet.` }, 404);
+      const pdf = await fetch(link.url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; EM-Facility-Booking/1.0)" }, signal: AbortSignal.timeout(40_000) });
+      if (!pdf.ok) throw new Error(`HTTP ${pdf.status}`);
+      const bytes = new Uint8Array(await pdf.arrayBuffer());
+      if (bytes.length > 6_000_000) return json({ error: "That PDF is larger than expected." }, 400);
+      let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return json({ year, url: link.url, pdf_base64: btoa(s) });
+    } catch (e) {
+      console.error("holiday-fetch-pdf failed", e instanceof Error ? e.message : String(e));
+      return json({ error: "Could not download the list from the IISc site: " + (e instanceof Error ? e.message : "unknown error") }, 502);
+    }
   }
   if (action === "holiday-sync-status") {
     const { data, error } = await admin.from("holiday_sync_log").select("*").order("year");
