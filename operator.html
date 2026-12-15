@@ -116,7 +116,7 @@
       <div class="panel op-card holiday-card">
         <div class="holiday-sync"><div id="holidaySyncStatus" class="holiday-sync-status">Checking sync status…</div><button class="btn btn-secondary" id="btnSyncHolidays" type="button">Check IISc now</button></div>
         <div class="holiday-add"><div class="field"><label for="holidayDate">Date</label><input type="date" id="holidayDate"></div><div class="field"><label for="holidayName">Holiday</label><input type="text" id="holidayName" placeholder="e.g. Diwali (Deepavali)"></div><button class="btn btn-primary" id="btnAddHoliday" type="button">Add holiday</button></div>
-        <div class="holiday-upload"><button class="btn btn-secondary" id="btnUploadHolidayPdf" type="button">Upload holiday PDF</button><input type="file" id="holidayPdfFile" accept="application/pdf,.pdf" hidden><span class="holiday-upload-hint" id="holidayUploadMsg">Have a scanned list? Upload it: the dates are read for you to check before anything is added.</span></div>
+        <div class="holiday-upload"><select id="holidayReadYear" aria-label="Year to read"></select><button class="btn btn-primary" id="btnReadIisc" type="button">Read IISc's list</button><button class="btn btn-secondary" id="btnUploadHolidayPdf" type="button">Upload holiday PDF</button><input type="file" id="holidayPdfFile" accept="application/pdf,.pdf" hidden><span class="holiday-upload-hint" id="holidayUploadMsg">For a scanned list: "Read IISc's list" downloads the published PDF and reads it, or upload one yourself. You check the dates before anything is added.</span></div>
         <div id="holidayReview" class="holiday-review" hidden></div>
         <div id="holidayList" class="holiday-list"></div>
       </div>
@@ -272,7 +272,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=30"></script>
+<script src="holiday-ocr.js?v=2" defer></script>
+<script src="operator.js?v=31"></script>
 <script src="fx.js?v=3" defer></script>
 </body>
 </html>

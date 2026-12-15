@@ -105,8 +105,9 @@ begin
   select count(*) into m from public.holidays where holiday_date >= make_date(extract(year from ist)::int, 1, 1) and holiday_date < make_date(extract(year from ist)::int + 1, 1, 1);
   out := out || jsonb_build_object('key', 'calendar', 'label', 'Holiday calendar for the new year',
     'status', case when extract(month from ist) = 1 and extract(day from ist) >= 5 and m < 8 then 'fail'
+                   when extract(month from ist) = 12 and extract(day from ist) >= 28 and n < 8 then 'fail'
                    when extract(month from ist) = 12 and extract(day from ist) >= 15 and n < 8 then 'warn' else 'ok' end,
-    'detail', case when extract(month from ist) = 12 and n < 8 then 'next year has ' || n || ' holidays loaded so far; the daily IISc check keeps looking (upload the PDF in Operator Console > Holidays if it is not published)'
+    'detail', case when extract(month from ist) = 12 and n < 8 then 'next year has ' || n || ' holidays loaded so far; the daily IISc check keeps looking; if the list is published but scanned, press Read IISc''s list in Operator Console > Holidays'
                    when extract(month from ist) = 1 and m < 8 then 'this year has only ' || m || ' holidays loaded; January bookings are not holiday-protected' else m || ' holidays this year, ' || n || ' next year' end);
 
   -- 6. operator broadcast mails that had failures

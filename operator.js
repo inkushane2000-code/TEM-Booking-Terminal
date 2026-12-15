@@ -759,20 +759,34 @@
       }catch(error){console.error(error);showToast(error.message||'Holidays could not be saved.');btn.disabled=false;btn.textContent='Add ticked holidays';}
     };
   }
+  async function readHolidayPdf(buffer){
+    const msg=$('holidayUploadMsg');
+    const res=await window.emHolidayOcr.read(buffer,m=>{msg.textContent=m;});
+    msg.textContent=`Read ${(res.holidays||[]).length} holidays${res.year?' for '+res.year:''}. Please check them below.`;
+    renderHolidayReview(res);
+  }
   if($('btnUploadHolidayPdf')){
+    const sel=$('holidayReadYear'),y=new Date().getFullYear();
+    sel.innerHTML=[y,y+1].map(v=>`<option value="${v}"${v===y+(new Date().getMonth()>=9?1:0)?' selected':''}>${v}</option>`).join('');
+    const busy=on=>{$('btnUploadHolidayPdf').disabled=on;$('btnReadIisc').disabled=on;};
     $('btnUploadHolidayPdf').onclick=()=>$('holidayPdfFile').click();
     $('holidayPdfFile').onchange=async(e)=>{
       const file=e.target.files[0];e.target.value='';if(!file)return;
-      const msg=$('holidayUploadMsg'),btn=$('btnUploadHolidayPdf');
-      if(file.size>5*1024*1024){msg.textContent='Choose a PDF smaller than 5 MB.';return;}
-      btn.disabled=true;msg.textContent='Reading the PDF… this takes about half a minute.';
+      const msg=$('holidayUploadMsg');
+      if(file.size>8*1024*1024){msg.textContent='Choose a PDF smaller than 8 MB.';return;}
+      busy(true);
+      try{await readHolidayPdf(await file.arrayBuffer());}
+      catch(error){console.error(error);msg.textContent=error.message||'The PDF could not be read.';}
+      finally{busy(false);}
+    };
+    $('btnReadIisc').onclick=async()=>{
+      const msg=$('holidayUploadMsg');busy(true);msg.textContent='Downloading the list from the IISc site…';
       try{
-        const b64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]||'');fr.onerror=()=>no(new Error('That file could not be read.'));fr.readAsDataURL(file);});
-        const res=await adminBookingRequest('holiday-read-pdf',{pdf_base64:b64});
-        msg.textContent=`Read ${(res.holidays||[]).length} holidays${res.year?' for '+res.year:''}. Please check them below.`;
-        renderHolidayReview(res);
-      }catch(error){console.error(error);msg.textContent=error.message||'The PDF could not be read.';}
-      finally{btn.disabled=false;}
+        const r=await adminBookingRequest('holiday-fetch-pdf',{year:Number(sel.value)});
+        const bin=atob(r.pdf_base64),buf=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
+        await readHolidayPdf(buf.buffer);
+      }catch(error){console.error(error);msg.textContent=error.message||'The list could not be read.';}
+      finally{busy(false);}
     };
   }
   async function setHoliday(date,name,enabled){

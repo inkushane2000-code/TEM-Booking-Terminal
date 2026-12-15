@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { syncIiscHolidays } from "../_shared/iisc-holidays.ts";
+import { findHolidayPdfLinks, HOLIDAY_PAGE, syncIiscHolidays } from "../_shared/iisc-holidays.ts";
 import { extractPdfText } from "../_shared/pdf-text.ts";
-import { aiConfigured, readAndCheck, readHolidaysWithAI } from "../_shared/pdf-vision.ts";
+import { aiConfigured, readAndCheck } from "../_shared/pdf-vision.ts";
 
 const cors = { "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -268,26 +268,24 @@ const handler = async (request: Request): Promise<Response> => {
     const reports = await syncIiscHolidays({ db: admin, extractPdfText, force: true, aiReader: aiConfigured() ? readAndCheck : undefined });
     return json({ reports });
   }
-  if (action === "holiday-read-pdf") {
-    // "Upload holiday PDF" in the Operator Console: read a scanned list and return it for the operator to review. Nothing is saved here.
-    if (!aiConfigured()) return json({ error: "The scanned-PDF reader is not set up yet (the ANTHROPIC_API_KEY secret). See supabase/HOLIDAY_PDF.md." }, 400);
-    const b64 = typeof booking?.pdf_base64 === "string" ? booking.pdf_base64 : "";
-    if (!b64 || b64.length > 8_000_000) return json({ error: "Choose a PDF smaller than 5 MB." }, 400);
-    let bytes: Uint8Array;
-    try { bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch { return json({ error: "That file could not be read." }, 400); }
-    if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") return json({ error: "That is not a PDF file." }, 400);
+  if (action === "holiday-fetch-pdf") {
+    // "Read IISc's list" in the Operator Console: the browser cannot fetch iisc.ac.in itself, so this hands it the published PDF.
+    const year = Number(booking?.year);
+    if (!Number.isInteger(year) || year < 2020 || year > 2100) return json({ error: "A valid year is required" }, 400);
     try {
-      const read = await readHolidaysWithAI(bytes);
-      const WD = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-      const mark = (list: { holiday_date: string; name: string; weekday?: string }[]) => list.map((h) => ({
-        date: h.holiday_date, name: h.name, weekday: h.weekday ?? "",
-        // true when the date really falls on the weekday printed in the PDF; false means the read is doubtful
-        weekday_ok: !!h.weekday && WD[new Date(h.holiday_date + "T00:00:00Z").getUTCDay()] === h.weekday,
-      }));
-      return json({ year: read.year, holidays: mark(read.holidays), restricted: mark(read.restricted) });
+      const page = await fetch(HOLIDAY_PAGE, { headers: { "User-Agent": "Mozilla/5.0 (compatible; EM-Facility-Booking/1.0)" }, signal: AbortSignal.timeout(25_000) });
+      if (!page.ok) throw new Error(`HTTP ${page.status}`);
+      const link = findHolidayPdfLinks(await page.text()).find((l) => l.year === year);
+      if (!link) return json({ error: `IISc has not published the ${year} list yet.` }, 404);
+      const pdf = await fetch(link.url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; EM-Facility-Booking/1.0)" }, signal: AbortSignal.timeout(40_000) });
+      if (!pdf.ok) throw new Error(`HTTP ${pdf.status}`);
+      const bytes = new Uint8Array(await pdf.arrayBuffer());
+      if (bytes.length > 6_000_000) return json({ error: "That PDF is larger than expected." }, 400);
+      let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return json({ year, url: link.url, pdf_base64: btoa(s) });
     } catch (e) {
-      console.error("holiday-read-pdf failed", e instanceof Error ? e.message : String(e));
-      return json({ error: "The PDF could not be read: " + (e instanceof Error ? e.message : "unknown error") }, 502);
+      console.error("holiday-fetch-pdf failed", e instanceof Error ? e.message : String(e));
+      return json({ error: "Could not download the list from the IISc site: " + (e instanceof Error ? e.message : "unknown error") }, 502);
     }
   }
   if (action === "holiday-sync-status") {
