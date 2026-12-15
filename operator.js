@@ -246,7 +246,7 @@
     if(name==='pis')loadPiAdmin();
     if(name==='superusers'){loadSuperUsers();loadSuperPin();}
     if(name==='mail')loadMail();
-    if(name==='system'){loadRetentionLog();loadWatchdog();loadDataBackup();}
+    if(name==='system'){loadRetentionLog();loadWatchdog();loadDataBackup();loadHealLog();}
     if(name==='notices')loadNotices();
     if(name==='polls')loadPolls();
     window.scrollTo(0,0);
@@ -390,7 +390,8 @@
     $('opUserEmail').textContent=user.email||'';$('opUserName').textContent=who;
     $('opAvatar').textContent=(who.match(/[a-z0-9]/gi)||['?']).slice(0,2).join('').toUpperCase();
     $('opLogin').hidden=true;$('opConsole').hidden=false;
-    await refreshOperatorData();
+    // A failing data call must not lock operators out: the System tab is how they diagnose it.
+    try{await refreshOperatorData();}catch(e){if(e.status===401)throw e;console.error('First load failed',e);showToast('Some data could not be loaded yet. Retrying automatically; the System tab shows what is wrong.');}
     showTab(location.hash.slice(1),false);
     clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(!document.hidden)refreshOperatorData().catch(e=>console.error('Refresh failed',e));},30000);
     resetIdleTimer();
@@ -425,21 +426,27 @@
   let editingOperatorBookingKey=null;
   function renderBookingsList(){const wrap=document.getElementById('operatorBookings');if(!wrap)return;const all=Object.entries(state).filter(([,r])=>r.status==='booked'),fq=($('bkSearch')?.value||'').trim().toLowerCase(),fi=$('bkInstr')?.value||'',fr=$('bkRange')?.value||'all',fs=$('bkSort')?.value||'asc',td=iso(istToday()),wk=iso(addDays(istToday(),6));let rows=all.filter(([,r])=>(!fi||r.instr===fi)&&(!fq||[r.id,r.user,r.pi,r.email,r.institution].join(' ').toLowerCase().includes(fq))&&(fr==='all'||(fr==='upcoming'&&r.date>=td)||(fr==='today'&&r.date===td)||(fr==='week'&&r.date>=td&&r.date<=wk)||(fr==='past'&&r.date<td)));rows.sort((a,b)=>(a[1].date.localeCompare(b[1].date)||slotRank(a[1].slot)-slotRank(b[1].slot))*(fs==='desc'?-1:1));if($('bkCount'))$('bkCount').textContent=rows.length===all.length?all.length+' bookings':rows.length+' of '+all.length+' bookings';wrap.innerHTML=rows.length?rows.map(([key,r])=>`<div class="operator-row"><b>${esc(r.id)}</b><span>${esc(r.date)} · ${SLOT_LABELS[r.slot]}</span><span>${esc(instrumentName(r.instr))}</span><span>${esc(r.user)} / ${esc(r.pi)}${r.userType==='external'?` · <span class="ext-tag" title="${esc(r.institution||'')}">External</span>`:''}</span><div class="op-row-actions">${r.formPath==='expired'?'<span class="operator-form-missing" title="Deleted automatically after the retention period; a backup was emailed to the admin">Form removed (backed up)</span>':r.formPath&&r.formPath!=='operator-entry'?`<button class="btn btn-secondary operator-form-download" data-key="${esc(key)}">Download Form</button>`:'<span class="operator-form-missing">No uploaded form</span>'}<button class="btn btn-secondary operator-edit" data-key="${esc(key)}">Edit</button><button class="btn btn-secondary operator-delete" data-key="${esc(key)}">Delete</button></div></div>`).join(''):'<div class="empty-state">No bookings in this browser.</div>';wrap.querySelectorAll('.operator-form-download').forEach(b=>b.onclick=()=>downloadBookingForm(b.dataset.key));wrap.querySelectorAll('.operator-edit').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.key));wrap.querySelectorAll('.operator-delete').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.key));const bulkButton=document.getElementById('btnBulkExportForms');if(bulkButton){bulkButton.disabled=bookingWindow().active;bulkButton.title=bulkButton.disabled?'Available after the booking window closes Sunday at 11:00 AM':'';}}
   function openOperatorBooking(key=null){editingOperatorBookingKey=key;const r=key?state[key]:null;document.getElementById('operatorBookingTitle').textContent=r?'Edit Booking':'Add Booking';document.getElementById('opUser').value=r?.user||'';document.getElementById('opPi').value=r?.pi||'';document.getElementById('opEmail').value=r?.email||'';document.getElementById('opDateEdit').value=r?.date||iso(weekStart);document.getElementById('opSlotEdit').value=String(r?.slot??0);document.getElementById('opInstrumentEdit').value=r?.instr||'TEM';document.getElementById('operatorBookingModal').classList.add('show');}
-  async function adminBookingRequest(action,booking){
+  async function adminBookingRequest(action,booking,retried=false){
     if(!operatorClient)throw new Error('Booking service is not available');
     const {data:{session}}=await operatorClient.auth.getSession();
     if(!session?.access_token){const error=new Error('Please sign in to the Operator Console.');error.status=401;throw error;}
-    const response=await fetch(SUPABASE_URL+'/functions/v1/admin-booking',{
-      method:'POST',
-      headers:{
-        'Content-Type':'application/json',
-        apikey:SUPABASE_PUBLISHABLE_KEY,
-        Authorization:`Bearer ${session.access_token}`
-      },
-      body:JSON.stringify({action,booking})
-    });
+    let response;
+    try{
+      response=await fetch(SUPABASE_URL+'/functions/v1/admin-booking',{
+        method:'POST',
+        signal:AbortSignal.timeout(60000),
+        headers:{
+          'Content-Type':'application/json',
+          apikey:SUPABASE_PUBLISHABLE_KEY,
+          Authorization:`Bearer ${session.access_token}`
+        },
+        body:JSON.stringify({action,booking})
+      });
+    }catch(e){throw new Error(e&&e.name==='TimeoutError'?'The service took too long to answer. Please try again.':'Could not reach the service. Check the connection and try again.');}
     const result=await response.json().catch(()=>({}));
     if(response.status===401){
+      // A momentary sign-in hiccup must not throw the operator out mid-edit: refresh the session and try once more.
+      if(!retried){try{const {data:r}=await operatorClient.auth.refreshSession();if(r&&r.session)return adminBookingRequest(action,booking,true);}catch(e){}}
       const error=new Error('Operator access denied or expired. Please sign in again.');error.status=401;forceLogout(error.message);throw error;
     }
     if(!response.ok)throw new Error(result.error||`Admin booking request failed (${response.status})`);
@@ -470,7 +477,8 @@
     button.textContent='Preparing ZIP…';
     try{
       const startDate=bookingCycleWeek(),endDate=addDays(startDate,WEEK_LEN-1);
-      const {files}=await adminBookingRequest('bulk-download-forms',{start_date:iso(startDate),end_date:iso(endDate)});
+      const {files,missing}=await adminBookingRequest('bulk-download-forms',{start_date:iso(startDate),end_date:iso(endDate)});
+      if((missing||[]).length)showToast(`${missing.length} form${missing.length===1?' is':'s are'} missing from storage and not in the ZIP: ${missing.join(', ')}`);
       if(!files.length){showToast('No uploaded booking forms were found for this booking week.');return;}
       const zip=new window.JSZip();
       for(const file of files){
@@ -688,7 +696,7 @@
     btn.disabled=true;out.textContent='Checking\u2026';
     try{
       const {data:{session}}=await operatorClient.auth.getSession();
-      const response=await fetch(SUPABASE_URL+'/functions/v1/watchdog',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({action:'run'})});
+      const response=await fetch(SUPABASE_URL+'/functions/v1/watchdog',{method:'POST',signal:AbortSignal.timeout(120000),headers:{'Content-Type':'application/json',apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({action:'run'})});
       if(response.status===404)throw new Error('The check bot is not deployed yet.');
       const result=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(result.error||`Check failed (${response.status})`);
@@ -697,6 +705,13 @@
     finally{btn.disabled=false;}
   }
   if($('wdRun'))$('wdRun').onclick=watchdogRun;
+  // Operator: self-repair log
+  async function loadHealLog(){
+    const wrap=$('healLog');if(!wrap)return;
+    const {data,error}=await operatorClient.from('heal_log').select('ran_at,kind,detail').order('ran_at',{ascending:false}).limit(15);
+    if(error){wrap.innerHTML='<div class="empty-state">The self-repair log appears once the self-repair setup is installed (supabase/self_heal.sql).</div>';return;}
+    wrap.innerHTML=(data||[]).length?data.map(r=>`<div class="mail-hist"><div><b>${r.kind==='error'?'Could not repair':'Repaired'}</b> <span class="mail-tag">${esc(r.kind)}</span><div class="mail-meta">${esc(r.detail||'')}</div></div><div class="mail-meta">${esc(new Date(r.ran_at).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}))}</div></div>`).join(''):'<div class="empty-state">Nothing has needed repairing. All scheduled jobs are on track.</div>';
+  }
   // Operator: weekly data backup
   async function loadDataBackup(){
     const wrap=$('dbLog');if(!wrap)return;
@@ -708,7 +723,7 @@
     const btn=$('dbRun'),out=$('dbOut');btn.disabled=true;out.textContent='Backing up\u2026';
     try{
       const {data:{session}}=await operatorClient.auth.getSession();if(!session)throw new Error('Please sign in again.');
-      const response=await fetch(SUPABASE_URL+'/functions/v1/data-backup',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({action:'run'})});
+      const response=await fetch(SUPABASE_URL+'/functions/v1/data-backup',{method:'POST',signal:AbortSignal.timeout(120000),headers:{'Content-Type':'application/json',apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({action:'run'})});
       if(response.status===404)throw new Error('The backup service is not deployed yet.');
       const result=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(result.error||`Backup failed (${response.status})`);
@@ -719,7 +734,7 @@
   // Operator: automatic clean-up of old forms (weekly, with an emailed backup first)
   async function retentionRequest(action){
     const {data:{session}}=await operatorClient.auth.getSession();if(!session)throw new Error('Please sign in again.');
-    const response=await fetch(SUPABASE_URL+'/functions/v1/retention',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({action})});
+    const response=await fetch(SUPABASE_URL+'/functions/v1/retention',{method:'POST',signal:AbortSignal.timeout(120000),headers:{'Content-Type':'application/json',apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({action})});
     if(response.status===404)throw new Error('The clean-up service is not deployed yet.');
     const result=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(result.error||`Clean-up request failed (${response.status})`);

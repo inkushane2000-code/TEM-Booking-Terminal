@@ -77,7 +77,12 @@ const handler = async (request: Request): Promise<Response> => {
     const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
     const { data: recent, error: recentError } = await admin.from("mail_log").select("recipients,kind,created_at").gte("created_at", since);
     if (recentError) { console.error("send-mail log read failed", recentError.message); return json({ error: "Could not check today's sending total. Try again shortly." }, 500); }
-    const usedToday = (recent || []).reduce((n, r) => n + (r.recipients || 0), 0);
+    let usedToday = (recent || []).reduce((n, r) => n + (r.recipients || 0), 0);
+    // Gmail's quota is shared with the booking mails (confirmation, cancellation, reminder); count those too (an upper bound: one mail can cover several bookings).
+    for (const col of ["confirm_mail_at", "cancel_mail_at", "remind_mail_at"]) {
+      const { count } = await admin.from("bookings").select("id", { count: "exact", head: true }).gte(col, since);
+      usedToday += count || 0;
+    }
     if (usedToday + recipients.length > DAILY_LIMIT) {
       return json({ error: `Gmail's daily limit would be exceeded: ${usedToday} already sent in the last 24 hours, and this send adds ${recipients.length} (limit ${DAILY_LIMIT}). Untick some people or wait.` }, 429);
     }
@@ -133,7 +138,9 @@ const handler = async (request: Request): Promise<Response> => {
 const ALLOWED_ORIGINS = new Set(["https://tem-booking-page-tapo.onrender.com", ...(Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((x) => x.trim()).filter(Boolean)]);
 const originAllowed = (o: string) => ALLOWED_ORIGINS.has(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 Deno.serve(async (request) => {
-  const res = await handler(request);
+  let res: Response;
+  try { res = await handler(request); }
+  catch (e) { console.error("unhandled error", e instanceof Error ? e.message : String(e)); res = new Response(JSON.stringify({ error: "The service had an internal error. Please try again." }), { status: 500, headers: { "Content-Type": "application/json" } }); }
   const origin = request.headers.get("Origin") ?? "";
   const headers = new Headers(res.headers);
   if (origin && originAllowed(origin)) headers.set("Access-Control-Allow-Origin", origin);

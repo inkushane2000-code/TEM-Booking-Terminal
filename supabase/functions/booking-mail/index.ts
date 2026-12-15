@@ -11,7 +11,7 @@ import nodemailer from "npm:nodemailer@6.9.16";
 const cors = { "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-mail-secret" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const SITE = "https://tem-booking-page-tapo.onrender.com";
+const SITE = (Deno.env.get("SITE_URL") || "https://tem-booking-page-tapo.onrender.com").replace(/\/+$/, "");
 const SLOT_LABELS = ["9:30 AM – 10:30 AM", "10:30 AM – 11:30 AM", "11:30 AM – 12:30 PM", "2:00 PM – 3:00 PM", "3:00 PM – 4:00 PM", "4:00 PM – 5:00 PM", "12:30 PM – 1:30 PM"];
 const SLOT_ORDER = [0, 1, 2, 6, 3, 4, 5];
 const MAX_REMINDER_MAILS = 120; // per run; Gmail allows ~500 a day and broadcasts share it
@@ -124,6 +124,16 @@ const handler = async (request: Request): Promise<Response> => {
     const target = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : tomorrow;
     const { data } = await admin.from("bookings").select(cols).eq("session_date", target).neq("status", "cancelled").is(col, null);
     rows = (data || []) as Row[];
+  } else if (action === "sweep") {
+    // Self-repair: bookings whose confirmation mail never went out (the student closed the page, or the mail service was down).
+    // Runs every 10 minutes from the schedule; only upcoming sessions booked 10 minutes to 3 days ago, never operator-entered ones.
+    if (!isSchedule) return json({ error: "Unauthorized" }, 401);
+    col = "confirm_mail_at";
+    const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+    const { data } = await admin.from("bookings").select(cols).eq("status", "confirmed").is(col, null).gte("session_date", today)
+      .neq("form_path", "operator-entry")
+      .lte("created_at", new Date(Date.now() - 10 * 60000).toISOString()).gte("created_at", new Date(Date.now() - 3 * 86400000).toISOString()).limit(200);
+    rows = (data || []) as Row[];
   } else return json({ error: "Unknown action" }, 400);
 
   rows = rows.filter((r) => EMAIL_RE.test(String(r.email || "").trim()));
@@ -136,15 +146,22 @@ const handler = async (request: Request): Promise<Response> => {
   const fromName = (Deno.env.get("MAIL_FROM_NAME") ?? "Divisional EM Facility").replace(/["\r\n]/g, "");
   const replyTo = Deno.env.get("MAIL_REPLY_TO") || gmailUser;
   const transporter = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: gmailUser, pass: gmailPass },
-    connectionTimeout: 20000, greetingTimeout: 20000, socketTimeout: 40000, dnsTimeout: 10000 });
+    connectionTimeout: 20000, greetingTimeout: 20000, socketTimeout: 40000, dnsTimeout: 10000, pool: true, maxConnections: 3, maxMessages: 50 });
   let sent = 0, failed = 0, lastError = "";
   try {
-    for (const [to, list] of groups) {
+    const started = Date.now();
+    for (const [to, group] of groups) {
       if (sent >= MAX_REMINDER_MAILS) break;
+      if (Date.now() - started > 100_000) break; // stay inside the function's time limit; the retry run picks up the rest
+      // Claim the rows first (only those still unstamped), so two overlapping runs or a double click never mail twice.
+      const { data: claimed, error: claimErr } = await admin.from("bookings").update({ [col]: new Date().toISOString() }).in("id", group.map((r) => r.id)).is(col, null).select("id");
+      if (claimErr || !claimed?.length) continue;
+      const taken = new Set(claimed.map((c: { id: string }) => c.id));
+      const list = group.filter((r) => taken.has(r.id));
       let subject: string, content: { html: string; text: string };
       let attachments: { filename: string; content: string; contentType: string }[] = [];
       const manage = `You can see or cancel bookings at <a href="${SITE}">${SITE}</a>. Replies to this mail reach the facility.`;
-      if (action === "confirm") {
+      if (action === "confirm" || action === "sweep") {
         subject = list.length > 1 ? "Your EM Facility bookings are confirmed" : "Your EM Facility booking is confirmed";
         content = wrap("Booking confirmed", "Your booking at the Divisional EM Facility is confirmed:", list, names,
           `Please bring your signed form's original if the facility asked for it, and arrive a few minutes early. If you cannot come, please cancel on the booking page so someone else can use the slot. The attached calendar file (booking.ics) adds the session to your calendar: open it on your phone or computer. ${manage}`);
@@ -161,9 +178,10 @@ const handler = async (request: Request): Promise<Response> => {
       try {
         await transporter.sendMail({ from: `${fromName} <${gmailUser}>`, to, replyTo, subject, text: content.text, html: content.html, attachments });
         sent++;
-        await admin.from("bookings").update({ [col]: new Date().toISOString() }).in("id", list.map((r) => r.id));
       } catch (e) {
         failed++;
+        // The mail did not go: give the rows back so the next run tries again.
+        await admin.from("bookings").update({ [col]: null }).in("id", list.map((r) => r.id));
         lastError = e instanceof Error ? e.message : String(e);
         console.error("booking-mail send failed", lastError);
         if (/quota|limit|rate|too many|550|421|452|535|auth|credential/i.test(lastError)) break;
@@ -178,7 +196,9 @@ const handler = async (request: Request): Promise<Response> => {
 const ALLOWED_ORIGINS = new Set([SITE, ...(Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((x) => x.trim()).filter(Boolean)]);
 const originAllowed = (o: string) => ALLOWED_ORIGINS.has(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 Deno.serve(async (request) => {
-  const res = await handler(request);
+  let res: Response;
+  try { res = await handler(request); }
+  catch (e) { console.error("unhandled error", e instanceof Error ? e.message : String(e)); res = new Response(JSON.stringify({ error: "The service had an internal error. Please try again." }), { status: 500, headers: { "Content-Type": "application/json" } }); }
   const origin = request.headers.get("Origin") ?? "";
   const headers = new Headers(res.headers);
   if (origin && originAllowed(origin)) headers.set("Access-Control-Allow-Origin", origin);

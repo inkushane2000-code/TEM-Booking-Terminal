@@ -60,3 +60,6 @@ The live database is in use, and the page and database rules must stay compatibl
 
 
 To change the operator password: `supabase secrets set ADMIN_PASSWORD='…' --project-ref feyaopefxbyhglbkqsch`. It takes effect immediately; never commit it.
+
+## Do not re-run old setup files on the live database
+`schema.sql`, `round3_security.sql`, `super_users.sql` and `super_users_fuzzy.sql` recreate older versions of booking rules and policies. Re-running them after `fix_booking_policy.sql` can make every student booking fail. Only run a file when a change note says to. For a rebuild from scratch see `docs/HANDOVER.md` section 6 and ask for the exact order to be re-verified first.

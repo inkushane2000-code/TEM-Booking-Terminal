@@ -37,6 +37,17 @@ revoke execute on function public.active_polls from anon;
 -- Tables created from now on start with no browser access; grant what each new table needs explicitly.
 alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
 
+-- Log tables created by later setup files: operators read them in the console (RLS limits rows to operators).
+do $$
+declare t text;
+begin
+  foreach t in array array['retention_log','watchdog_log','data_backup_log','heal_log'] loop
+    if to_regclass('public.' || t) is not null then
+      execute format('grant select on public.%I to authenticated', t);
+    end if;
+  end loop;
+end $$;
+
 commit;
 
 -- Check (run separately; should list only the grants above):

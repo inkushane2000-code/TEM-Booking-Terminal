@@ -250,7 +250,9 @@ const handler = async (request: Request): Promise<Response> => {
 const ALLOWED_ORIGINS = new Set(["https://tem-booking-page-tapo.onrender.com", ...(Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((x) => x.trim()).filter(Boolean)]);
 const originAllowed = (o: string) => ALLOWED_ORIGINS.has(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 Deno.serve(async (request) => {
-  const res = await handler(request);
+  let res: Response;
+  try { res = await handler(request); }
+  catch (e) { console.error("unhandled error", e instanceof Error ? e.message : String(e)); res = new Response(JSON.stringify({ error: "The service had an internal error. Please try again." }), { status: 500, headers: { "Content-Type": "application/json" } }); }
   const origin = request.headers.get("Origin") ?? "";
   const headers = new Headers(res.headers);
   if (origin && originAllowed(origin)) headers.set("Access-Control-Allow-Origin", origin);

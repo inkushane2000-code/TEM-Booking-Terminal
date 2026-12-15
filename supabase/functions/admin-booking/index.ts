@@ -26,6 +26,21 @@ function fail(error: { message?: string; code?: string } | null | undefined, sta
   return json({ error: "The request could not be completed." }, status);
 }
 
+
+// Supabase returns at most 1000 rows per request; read every page so lists never silently lose the newest rows.
+// deno-lint-ignore no-explicit-any
+async function selectAll(build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>) {
+  // deno-lint-ignore no-explicit-any
+  const rows: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await build(from, from + 999);
+    if (error) return { data: null, error };
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return { data: rows, error: null };
+}
+
 const handler = async (request: Request): Promise<Response> => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (request.method !== "POST") return json({ error: "POST required" }, 405);
@@ -47,12 +62,14 @@ const handler = async (request: Request): Promise<Response> => {
   if (!authorized) return json({ error: "Unauthorized" }, 401);
   if (action === "verify") return json({ ok: true });
   if (action === "list") {
-    const { data, error } = await admin
+    const { data, error } = await selectAll((a, b) => admin
       .from("bookings")
       .select("*")
       .eq("status", "confirmed")
       .order("session_date")
-      .order("slot");
+      .order("slot")
+      .order("id")
+      .range(a, b));
     if (error) return fail(error, 400);
     return json({ bookings: data || [] });
   }
@@ -60,7 +77,7 @@ const handler = async (request: Request): Promise<Response> => {
     const [pis, aliases, bookings] = await Promise.all([
       admin.from("pis").select("id,name,status,created_at").order("name"),
       admin.from("pi_aliases").select("alias,pi_id"),
-      admin.from("bookings").select("pi_id").eq("status", "confirmed"),
+      selectAll((a, b) => admin.from("bookings").select("pi_id").eq("status", "confirmed").order("id").range(a, b)),
     ]);
     const error = pis.error || aliases.error || bookings.error;
     if (error) return fail(error, 400);
@@ -134,7 +151,7 @@ const handler = async (request: Request): Promise<Response> => {
     const [polls, options, votes, pis] = await Promise.all([
       admin.from("polls").select("*").order("created_at", { ascending: false }).limit(100),
       admin.from("poll_options").select("id,poll_id,label,position").order("position"),
-      admin.from("poll_votes").select("poll_id,option_id,pi_id,voter_pi,voter_name,voter_email,created_at").order("created_at"),
+      selectAll((a, b) => admin.from("poll_votes").select("poll_id,option_id,pi_id,voter_pi,voter_name,voter_email,created_at").order("created_at").order("poll_id").range(a, b)),
       admin.from("pis").select("id,name").eq("status", "active").order("name"),
     ]);
     const error = polls.error || options.error || votes.error || pis.error;
@@ -308,6 +325,7 @@ const handler = async (request: Request): Promise<Response> => {
       const { error } = await admin
         .from("maintenance_slots")
         .delete()
+        .eq("instrument_id", instrumentId)
         .eq("session_date", booking.session_date)
         .eq("slot", slot);
       if (error) return fail(error, 400);
@@ -320,6 +338,7 @@ const handler = async (request: Request): Promise<Response> => {
       .eq("status", "confirmed")
       .eq("session_date", booking.session_date)
       .eq("slot", slot)
+      .limit(1)
       .maybeSingle();
     if (bookingError) return fail(bookingError, 400);
     if (existingBooking) return json({ error: "A confirmed booking already exists for this slot. Cancel it before adding maintenance." }, 409);
@@ -385,11 +404,12 @@ const handler = async (request: Request): Promise<Response> => {
 
     const uniqueForms = new Map((records || []).map((record) => [record.form_path, record]));
     const files = [];
+    const missing: string[] = [];
     for (const record of uniqueForms.values()) {
       const { data, error } = await admin.storage
         .from("signed-forms")
         .createSignedUrl(record.form_path, 300, { download: true });
-      if (error) return fail(error, 400);
+      if (error || !data?.signedUrl) { missing.push(record.booking_code); continue; } // one lost form must not block the whole zip
       files.push({
         signedUrl: data.signedUrl,
         userName: record.user_name,
@@ -398,7 +418,7 @@ const handler = async (request: Request): Promise<Response> => {
         originalName: record.form_path.split("/").pop() || "booking-form",
       });
     }
-    return json({ files });
+    return json({ files, missing });
   }
   if (action === "download-form") {
     if (!booking?.id) return json({ error: "Booking ID is required" }, 400);
@@ -448,7 +468,9 @@ const handler = async (request: Request): Promise<Response> => {
 const ALLOWED_ORIGINS = new Set(["https://tem-booking-page-tapo.onrender.com", ...(Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((s) => s.trim()).filter(Boolean)]);
 const originAllowed = (o: string) => ALLOWED_ORIGINS.has(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 Deno.serve(async (request) => {
-  const res = await handler(request);
+  let res: Response;
+  try { res = await handler(request); }
+  catch (e) { console.error("unhandled error", e instanceof Error ? e.message : String(e)); res = new Response(JSON.stringify({ error: "The service had an internal error. Please try again." }), { status: 500, headers: { "Content-Type": "application/json" } }); }
   const origin = request.headers.get("Origin") ?? "";
   const headers = new Headers(res.headers);
   if (origin && originAllowed(origin)) headers.set("Access-Control-Allow-Origin", origin);

@@ -27,7 +27,7 @@
   const STORAGE_KEY='em_facility_bookings_v3';
   const PROFILE_KEY='em_facility_profile_v3';
   const DEMO_BOOKINGS=[];
-  const state=JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}');
+  let state={};try{state=JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')||{};}catch(e){state={};}
   Object.assign(state, Object.fromEntries(DEMO_BOOKINGS.map(x=>[x.key,x])));
 
   function pad(n){return String(n).padStart(2,'0');}
@@ -174,9 +174,9 @@
   }
   // Neutralise spreadsheet formulas (=, +, -, @) in exported text so Excel does not execute user-typed content.
   function csvSafe(v){const t=String(v??'');return /^[=+\-@\t\r]/.test(t)?"'"+t:t;}
-  function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}
-  function profile(){return JSON.parse(localStorage.getItem(PROFILE_KEY)||'{}');}
-  function saveProfile(p){localStorage.setItem(PROFILE_KEY,JSON.stringify(p));}
+  function save(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(e){console.warn('Could not save locally',e);}}
+  function profile(){try{return JSON.parse(localStorage.getItem(PROFILE_KEY)||'{}')||{};}catch(e){return {};}}
+  function saveProfile(p){try{localStorage.setItem(PROFILE_KEY,JSON.stringify(p));}catch(e){}}
   function applyRemoteRows(rows){
     const remoteKeys=new Set(rows.map(r=>r.id));
     Object.keys(state).forEach(key=>{
@@ -575,8 +575,9 @@
     pill.innerHTML='<span>'+html+'</span>';const piBlocked=piState.status==='ambiguous'||piState.status==='loading'||(piState.status==='match'&&regSlots.length>piQuota(f.date).left);
     renderPiMatch();
     renderMobileBar(f);
-    btn.disabled=!remoteReady||!windowOk||!validForm(f)||!f.slots.length||piBlocked||!records.every(rec=>bookableFor(rec,f.userType));
+    btn.disabled=bookingInFlight||!remoteReady||!windowOk||!validForm(f)||!f.slots.length||piBlocked||!records.every(rec=>bookableFor(rec,f.userType));
   }
+  let bookingInFlight=false;
   function renderIdentity(){const p=profile();['fUserName','fPiName','fPhone','fEmail','fDepartment','fInstitution','fSpecimen'].forEach(id=>{const el=document.getElementById(id);if(!el.value&&p[id])el.value=p[id];});const name=document.getElementById('fUserName').value.trim()||'Guest';document.getElementById('userNameChip').textContent=name;document.getElementById('userAvatar').textContent=(name.match(/\b\w/g)||['?']).slice(0,2).join('').toUpperCase();}
   function renderBookings(){
     const mine=Object.entries(state).filter(([k,r])=>r.status==='booked'&&r.email===document.getElementById('fEmail').value.trim()).map(([k,r])=>({k,r})).sort((a,b)=>a.r.date.localeCompare(b.r.date)||slotRank(a.r.slot)-slotRank(b.r.slot));
@@ -630,7 +631,7 @@
     const f=getForm();if(!f.slots.every(sl=>windowOpenFor(f.date,sl))){showToast(f.slots.some(sl=>RESERVED_SLOTS.includes(sl))?'Super User slots open 24 hours before the session.':'Regular booking is open from Friday noon to Sunday 11 AM, for the upcoming week.');return;}if(!validForm(f)||!f.slots.length){showToast('Please select at least one time slot and complete all required booking details.');return;}if(!fileInput.files?.length){pendingBooking=f;showAttachModal();return;}
     const records=f.slots.map(slot=>effectiveStatus(f.instr,f.date,slot));if(!records.every(rec=>bookableFor(rec,f.userType))){showToast('One or more selected slots were just taken. Please choose available slots.');renderAll();return;}
     const file=fileInput.files[0];
-    const btn=document.getElementById('btnBook');btn.disabled=true;btn.classList.add('is-loading');btn.setAttribute('aria-busy','true');btn.textContent='Saving booking…';
+    if(bookingInFlight)return;bookingInFlight=true;const btn=document.getElementById('btnBook');btn.disabled=true;btn.classList.add('is-loading');btn.setAttribute('aria-busy','true');btn.textContent='Saving booking…';
     try{
       const remote=await createRemoteBookings(f,file),bookings=f.slots.map(slot=>{const result=remote.find(row=>row.slot===slot),id=result?.id||'EM-'+new Date().getFullYear()+'-'+Math.random().toString(36).slice(2,8).toUpperCase();state[keyFor(f.instr,f.date,slot)]={status:'booked',id,user:f.user,pi:f.pi,phone:f.phone,email:f.email,institution:f.institution,department:f.department,userType:f.userType,specimen:f.specimen,instr:f.instr,date:f.date,slot,form:file.name,formPath:result?.formPath,createdAt:result?.createdAt||new Date().toISOString(),remoteId:result?.remoteId};save();return {...f,id,slot};});resetAttachment();pendingBooking=null;renderAll();renderBookings();showConfirmation(bookings);mailUser({action:'confirm',ids:bookings.map(b=>b.remoteId).filter(Boolean)});refreshPiUsage();loadPiDirectory();
     }catch(error){
@@ -638,10 +639,11 @@
       if(!navigator.onLine||error instanceof TypeError||Number(error?.status)>=500){
         scheduleRemoteRetry(error);
       }
-      showToast(cleanDbError(error.message).replace(/^HOLIDAY:\s*/,'')||'Booking could not be saved. Please try again.');
+      if(error?.code==='23505'||/duplicate key|one_active_booking_per_slot/i.test(error?.message||'')){showToast('That slot was just taken by someone else. Please choose another slot.');refreshRemoteBookings().catch(()=>{});}
+      else showToast(cleanDbError(error.message).replace(/^HOLIDAY:\s*/,'')||'Booking could not be saved. Please try again.');
       if(/^PI_/.test(error?.message||''))lookupPi();
     }
-    finally{pendingBooking=null;btn.classList.remove('is-loading');btn.removeAttribute('aria-busy');btn.textContent='Confirm Booking';renderStatus();}
+    finally{bookingInFlight=false;pendingBooking=null;btn.classList.remove('is-loading');btn.removeAttribute('aria-busy');btn.textContent='Confirm Booking';renderStatus();}
   };
 
   let lastConfirmed=[];
@@ -704,7 +706,8 @@
     if(remoteRetryTimer){clearTimeout(remoteRetryTimer);remoteRetryTimer=null;}
     void connectRemote();
   };
-  renderAll();setInterval(()=>renderCountdown(bookingWindow()),1000);
+  renderAll();let lastWindowOpen=null;
+  setInterval(()=>{const w=bookingWindow();renderCountdown(w);const open=!!(w&&w.active);if(lastWindowOpen!==null&&open!==lastWindowOpen){renderAll();if(remoteReady)refreshRemoteBookings().catch(()=>{});}lastWindowOpen=open;},1000);
   void connectRemote();
   window.addEventListener('online',()=>{
     remoteRetryAttempt=0;
