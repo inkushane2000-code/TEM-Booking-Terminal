@@ -594,7 +594,7 @@
     const {data,error}=await operatorClient.from('retention_log').select('ran_at,source,files_found,bytes_found,backup_mails,files_deleted,status,note').order('ran_at',{ascending:false}).limit(8);
     if(error){wrap.innerHTML='<div class="empty-state">History appears once the clean-up is set up (supabase/retention.sql).</div>';return;}
     const label={ok:'Done',nothing_to_do:'Nothing to delete',backup_failed:'Backup failed, nothing deleted',delete_failed:'Backup sent, delete failed'};
-    wrap.innerHTML=(data||[]).length?data.map(r=>`<div class="mail-hist"><div><b>${esc(label[r.status]||r.status)}</b> <span class="mail-tag">${r.source==='manual'?'Manual':'Weekly'}</span><div class="mail-meta">${esc(new Date(r.ran_at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}${r.note?' · '+esc(r.note):''}</div></div><div class="mail-meta">${r.files_deleted} deleted · ${r.backup_mails} backup mail${r.backup_mails===1?'':'s'} · ${RET_MB(r.bytes_found)}</div></div>`).join(''):'<div class="empty-state">No clean-up has run yet.</div>';
+    wrap.innerHTML=(data||[]).length?data.map(r=>`<div class="mail-hist"><div><b>${esc(label[r.status]||r.status)}</b> <span class="mail-tag">${r.source==='manual'?'Manual':'Scheduled'}</span><div class="mail-meta">${esc(new Date(r.ran_at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}${r.note?' · '+esc(r.note):''}</div></div><div class="mail-meta">${r.files_deleted} deleted · ${r.backup_mails} backup mail${r.backup_mails===1?'':'s'} · ${RET_MB(r.bytes_found)}</div></div>`).join(''):'<div class="empty-state">No clean-up has run yet.</div>';
   }
   let retPoll=null;
   function watchRetention(){
@@ -615,7 +615,7 @@
     btn.disabled=true;const label=btn.textContent;btn.textContent=kind==='run'?'Starting…':'Checking…';
     try{
       const r=await retentionRequest(kind);
-      if(kind==='preview'){out.textContent=r.found?`${r.found} file${r.found===1?'':'s'} due (${r.expired_forms} old user forms, ${r.orphan_uploads} unused uploads), ${RET_MB(r.bytes)}. Forms are kept for ${r.retention_days} days after the session.`:`Nothing is due for deletion. Forms are kept for ${r.retention_days} days after the session.`;}
+      if(kind==='preview'){out.textContent=r.found?`${r.found} file${r.found===1?'':'s'} due (${r.expired_forms} old user forms, ${r.orphan_uploads} unused uploads), ${RET_MB(r.bytes)}. Forms from before ${r.kept_from} are removed (each month's forms go on the 15th of the month after next).`:`Nothing is due for deletion. Forms from ${r.kept_from} onward are kept.`;}
       else{out.textContent=r.found?`Started: ${r.found} file${r.found===1?'':'s'} (${RET_MB(r.bytes)}) are being backed up by email and deleted in the background.`:'Nothing is due for deletion.';if(r.found)watchRetention();loadRetentionLog();}
     }catch(e){out.textContent=e.message||'Request failed.';}
     finally{btn.textContent=label;btn.disabled=false;}
