@@ -526,7 +526,7 @@
       box.innerHTML=s.configured?`Ready. Mail is sent from <b>${esc(s.from)}</b>.`:'Mail is <b>not set up yet</b>. The list and composer work, but sending needs the Gmail account connected (see <code>supabase/MAIL_SETUP.md</code>).';
     }catch(e){box.className='mail-status is-warn';box.innerHTML=esc(e.message||'Could not check mail setup.');}
   }
-  function loadMail(){loadMailStatus();loadMailList();loadMailHistory();loadRetentionLog();}
+  function loadMail(){loadMailStatus();loadMailList();loadMailHistory();loadRetentionLog();loadWatchdog();}
   function parseMailLines(text){
     const out=[],seen=new Set();
     for(const line of String(text||'').split(/\r?\n/)){
@@ -579,6 +579,35 @@
   };
   if($('mailTest'))$('mailTest').onclick=()=>sendMail('test');
 
+  // Operator: system check bot (watchdog)
+  const WD_ICON={ok:'\u2714',warn:'!',fail:'\u2716'};
+  function renderWatchdog(checks,when,source,emailed){
+    const wrap=$('wdList');if(!wrap)return;
+    const bad=(checks||[]).filter(c=>c.status==='fail').length,warn=(checks||[]).filter(c=>c.status==='warn').length;
+    const head=bad?`${bad} problem${bad===1?'':'s'} found`:warn?'Running, with something to look at':'Everything is running';
+    wrap.innerHTML=`<div class="mail-hist"><div><b>${esc(head)}</b> <span class="mail-tag">${source==='manual'?'Manual':'Scheduled'}</span><div class="mail-meta">${esc(new Date(when).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}${emailed?' · admin emailed':''}</div></div></div>`+(checks||[]).map(c=>`<div class="mail-hist"><div><b>${WD_ICON[c.status]||''} ${esc(c.label)}</b><div class="mail-meta">${esc(c.detail)}</div></div></div>`).join('');
+  }
+  async function loadWatchdog(){
+    const wrap=$('wdList');if(!wrap)return;
+    const {data,error}=await operatorClient.from('watchdog_log').select('ran_at,source,status,checks,emailed').order('ran_at',{ascending:false}).limit(1);
+    if(error){wrap.innerHTML='<div class="empty-state">The check bot appears once it is set up (supabase/watchdog.sql).</div>';return;}
+    if(!(data||[]).length){wrap.innerHTML='<div class="empty-state">No check has run yet.</div>';return;}
+    renderWatchdog(data[0].checks,data[0].ran_at,data[0].source,data[0].emailed);
+  }
+  async function watchdogRun(){
+    const out=$('wdOut'),btn=$('wdRun');if(!out||!btn)return;
+    btn.disabled=true;out.textContent='Checking\u2026';
+    try{
+      const {data:{session}}=await operatorClient.auth.getSession();
+      const response=await fetch(SUPABASE_URL+'/functions/v1/watchdog',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({action:'run'})});
+      if(response.status===404)throw new Error('The check bot is not deployed yet.');
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(result.error||`Check failed (${response.status})`);
+      out.textContent='';renderWatchdog(result.checks,new Date().toISOString(),'manual',result.emailed);
+    }catch(e){out.textContent=e.message;}
+    finally{btn.disabled=false;}
+  }
+  if($('wdRun'))$('wdRun').onclick=watchdogRun;
   // Operator: automatic clean-up of old forms (weekly, with an emailed backup first)
   async function retentionRequest(action){
     const {data:{session}}=await operatorClient.auth.getSession();if(!session)throw new Error('Please sign in again.');

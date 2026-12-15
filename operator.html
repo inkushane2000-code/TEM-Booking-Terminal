@@ -175,6 +175,16 @@
       </div>
 
       <div class="panel op-card">
+        <h3 class="op-card-title">System check (automatic bot)</h3>
+        <p class="op-hint">A bot checks twice a day (9 AM and 7 PM) that every automatic job works: the booking confirmation and reminder mails, the backup and clean-up, the holiday sync, the facility Gmail login and the public site. If something is wrong it emails the admin; on Monday mornings it sends a short "all running" mail.</p>
+        <div class="mail-actions">
+          <button type="button" class="btn btn-secondary" id="wdRun">Check now</button>
+          <span class="mail-count" id="wdOut"></span>
+        </div>
+        <div id="wdList"><div class="empty-state is-loading">Loading…</div></div>
+      </div>
+
+      <div class="panel op-card">
         <h3 class="op-card-title">Mailing list <span class="mail-total" id="mailTotal"></span></h3>
         <div class="su-form mail-add">
           <div class="field"><label for="mailName">Name</label><input type="text" id="mailName" maxlength="120" placeholder="e.g. Prof. Somnath Dutta" autocomplete="off"></div>
@@ -260,7 +270,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="operator.js?v=28"></script>
+<script src="operator.js?v=29"></script>
 <script src="fx.js?v=3" defer></script>
 </body>
 </html>
