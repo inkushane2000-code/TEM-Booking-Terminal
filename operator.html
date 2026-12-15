@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
 <script>try{var t=localStorage.getItem("em-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t;}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=97">
+<link rel="stylesheet" href="styles.css?v=99">
 </head>
 <body class="op-page">
 <div id="splash" aria-hidden="true"><div><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><g><ellipse cx="24" cy="24" rx="19" ry="7.5" transform="rotate(-30 24 24)"/><ellipse cx="24" cy="24" rx="19" ry="7.5" transform="rotate(30 24 24)"/><ellipse cx="24" cy="24" rx="19" ry="7.5" transform="rotate(90 24 24)"/></g><circle cx="24" cy="24" r="3" fill="currentColor"/></svg><small>EM Facility</small></div></div>
@@ -80,7 +80,12 @@
 
     <section class="op-section" id="tab-dashboard" role="tabpanel" aria-labelledby="tabbtn-dashboard" hidden>
       <div class="op-head"><div><div class="op-eyebrow" id="dashEyebrow">Overview</div><h2 id="dashHeading">Dashboard</h2><p>Today at a glance: sessions, what is coming up, and anything that needs your attention.</p></div><div class="op-head-actions"><button class="btn btn-primary" type="button" id="dashAdd">Add Booking</button><button class="btn btn-secondary" type="button" data-tab="slots">Block a slot</button><button class="btn btn-secondary" type="button" data-tab="notices">New notification</button></div></div>
+      <div class="dash-attention" id="dashAttention" hidden></div>
       <div class="dash-stats" id="dashStats"></div>
+      <div class="dash-duo">
+        <section class="dash-tile" id="dashWindow" aria-label="Booking window"></section>
+        <section class="dash-tile" id="dashUsage" aria-label="Usage this month"></section>
+      </div>
       <details class="dash-panel" id="dashTodayBox" open>
         <summary><span>Today&rsquo;s sessions</span><span class="dash-badge" id="dashTodayCount">0</span></summary>
         <div id="dashToday" class="dash-cards"></div>
@@ -282,7 +287,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
 <script src="holiday-ocr.js?v=2" defer></script>
-<script src="operator.js?v=32"></script>
+<script src="operator.js?v=33"></script>
 <script src="fx.js?v=3" defer></script>
 </body>
 </html>

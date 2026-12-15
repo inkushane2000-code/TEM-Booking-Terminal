@@ -117,11 +117,19 @@
     stats.querySelectorAll('[data-stat]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.stat;
       if(k==='total')return showTab('bookings');if(k==='users')return showTab('users');if(k==='blocks')return showTab('slots');
       const box=$(k==='today'?'dashTodayBox':'dashNextBox');if(box){box.open=true;box.scrollIntoView({behavior:'smooth',block:'start'});}}));
-    const card=(r,showDay)=>`<div class="dash-card"><div class="dash-card-time">${showDay?'<span class="dash-card-day">'+new Date(r.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})+'</span>':''}${SLOT_LABELS[r.slot]}</div><div class="dash-who"><b>${esc(r.user||'Unnamed user')}</b><span class="dash-instr">${esc(instrumentName(r.instr))}</span>${r.pi?`<small>PI: ${esc(r.pi)}</small>`:''}</div></div>`;
+    const SLOT_START=[570,630,690,840,900,960,750],nowMin=(()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());return Number(p.find(x=>x.type==='hour').value)%24*60+Number(p.find(x=>x.type==='minute').value);})();
+    const firstNext=today.find(r=>SLOT_START[r.slot]>nowMin);
+    const card=(r,showDay)=>{
+      const key=keyFor(r.instr,r.date,r.slot),isToday=r.date===td,st=SLOT_START[r.slot];
+      const cls=isToday?(nowMin>=st&&nowMin<st+60?' is-now':r===firstNext?' is-next':nowMin>=st+60?' is-done':''):'';
+      const tag=cls===' is-now'?'<span class="dash-flag now">Now</span>':cls===' is-next'?'<span class="dash-flag next">Next up</span>':'';
+      return `<div class="dash-card${cls}"><div class="dash-card-time">${showDay?'<span class="dash-card-day">'+new Date(r.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})+'</span>':''}${SLOT_LABELS[r.slot]}${tag}</div><div class="dash-who"><b>${esc(r.user||'Unnamed user')}</b><span class="dash-instr">${esc(instrumentName(r.instr))}</span>${r.pi?`<small>PI: ${esc(r.pi)}</small>`:''}</div><div class="dash-card-actions"><button type="button" class="dash-mini" data-dedit="${esc(key)}">Edit</button><button type="button" class="dash-mini is-danger" data-dcancel="${esc(key)}">Cancel</button></div></div>`;};
     $('dashToday').innerHTML=today.length?today.map(r=>card(r,false)).join(''):'<p class="dash-empty">No sessions today.</p>';
     const nextAll=next;
     $('dashUpcoming').innerHTML=nextAll.length?nextAll.map(r=>card(r,true)).join(''):'<p class="dash-empty">Nothing booked in the next 7 days.</p>';
     $('dashTodayCount').textContent=today.length;$('dashNextCount').textContent=nextAll.length;
+    ['dashToday','dashUpcoming'].forEach(id=>{const box=$(id);box.querySelectorAll('[data-dedit]').forEach(b=>b.onclick=()=>openOperatorBooking(b.dataset.dedit));box.querySelectorAll('[data-dcancel]').forEach(b=>b.onclick=()=>deleteOperatorBooking(b.dataset.dcancel));});
+    renderDashWindow();renderDashUsage();
     // Real mini-charts: sessions per day (next 7 days / last 14 days) and today's timeline.
     const dayCounts=(from,n)=>Array.from({length:n},(_,i)=>{const d=iso(addDays(from,i));return booked.filter(r=>r.date===d).length;});
     const spark=(vals,tip)=>{const max=Math.max(1,...vals),w=100,h=28,step=w/(vals.length-1||1),pts=vals.map((v,i)=>[+(i*step).toFixed(1),+(h-3-(v/max)*(h-8)).toFixed(1)]),line=pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ');return `<svg class="ds-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${tip}"><title>${tip}</title><path d="${line} L${w} ${h} L0 ${h}Z" class="sp-fill"/><path d="${line}" class="sp-line"/></svg>`;};
@@ -130,6 +138,86 @@
     put('total',spark(dayCounts(addDays(istToday(),-13),14),'Sessions per day, last 14 days'));
     const order=SLOT_LABELS.map((_,i)=>i).sort((a,b)=>slotRank(a)-slotRank(b)),rows=INSTRUMENTS.filter(i=>i.key==='TEM'||i.key==='ULTRA'||today.some(r=>r.instr===i.key));
     $('dashToday').insertAdjacentHTML('afterbegin',`<div class="tl" role="group" aria-label="Today by instrument"><div class="tl-head"><span></span>${order.map(i=>`<span>${esc(SLOT_LABELS[i].split(' \u2013 ')[0])}</span>`).join('')}</div>${rows.map(ins=>`<div class="tl-row"><span class="tl-name">${esc(ins.name.replace(/ Ultra Microtome| Discharging Unit/,''))}</span>${order.map(i=>{const r=today.find(x=>x.instr===ins.key&&x.slot===i);return r?`<span class="tl-seg on" title="${esc(SLOT_LABELS[i])}: ${esc(r.user||'Booked')}"></span>`:'<span class="tl-seg"></span>';}).join('')}</div>`).join('')}</div>`);
+  }
+
+  // ---------------------------------------------------------------- dashboard: needs attention, booking window, usage
+  let dashClock=null,dashMonth=null,piCache={at:0,pis:[]};
+  const MONTH_NAMES=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  function nextMondayFrom(d){const day=d.getDay();return addDays(d,day===1?7:(8-day)%7||7);}
+  function fmtLeft(ms){if(ms<=0)return 'now';const s=Math.floor(ms/1000),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h ${m}m`:h?`${h}h ${m}m ${s%60}s`:`${m}m ${s%60}s`;}
+  function renderDashWindow(){
+    const box=$('dashWindow');if(!box)return;
+    const w=bookingWindow(),today=istToday(),day=today.getDay();
+    // Weeks open for booking: the NEXT Mon-Fri while the window is open or at the weekend, otherwise the current week.
+    const next=w.active||day===0||day===6,monday=next?nextMondayFrom(today):addDays(today,day===0?1:1-day);
+    const days=Array.from({length:WEEK_LEN},(_,i)=>iso(addDays(monday,i))),open=days.filter(d=>!holidays[d]);
+    const rows=INSTRUMENTS.filter(i=>i.key==='TEM'||i.key==='ULTRA').map(ins=>{
+      let booked=0,blocked=0;open.forEach(d=>SLOT_LABELS.forEach((_,s)=>{const r=state[keyFor(ins.key,d,s)];if(r&&r.status==='booked')booked++;else if(r&&r.status==='maintenance')blocked++;}));
+      const cap=Math.max(1,open.length*SLOT_LABELS.length-blocked),pct=Math.round(booked/cap*100);
+      return `<div class="fill-row"><div class="fill-head"><span>${esc(ins.name)}</span><b>${booked} of ${cap} slots</b></div><div class="fill-bar" role="img" aria-label="${pct}% booked"><i style="width:${Math.min(100,pct)}%"></i></div></div>`;}).join('');
+    const target=w.active?w.close:w.open;
+    box.innerHTML=`<div class="tile-head"><h3>Booking window</h3><span class="win-badge ${w.active?'is-open':'is-closed'}">${w.active?'Open now':'Closed'}</span></div>
+      <p class="win-line">${w.active?'Closes Sunday 11:00 AM':'Opens Friday 12:00 noon'} · <b class="win-count" id="winCount" data-t="${target.getTime()}">${fmtLeft(target-Date.now())}</b></p>
+      <div class="tile-sub">${next?'Next week':'This week'} · ${esc(monday.toLocaleDateString('en-IN',{day:'numeric',month:'short'}))} to ${esc(addDays(monday,WEEK_LEN-1).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}${open.length<WEEK_LEN?` · ${WEEK_LEN-open.length} holiday${WEEK_LEN-open.length===1?'':'s'}`:''}</div>${rows}
+      <div class="use-sec">Day by day</div><div class="day-strip">${days.map(d=>{const hol=holidays[d];let n=0;if(!hol)INSTRUMENTS.filter(i=>i.key==='TEM'||i.key==='ULTRA').forEach(ins=>SLOT_LABELS.forEach((_,s)=>{const r=state[keyFor(ins.key,d,s)];if(r&&r.status==='booked')n++;}));const cap=2*SLOT_LABELS.length;return `<div class="day-cell${hol?' is-hol':''}" style="--p:${hol?0:Math.round(n/cap*100)}%" title="${esc(hol?'Holiday: '+hol:n+' of '+cap+' slots booked')}"><span>${esc(new Date(d+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short'}))}</span><b>${hol?'Holiday':n}</b><i></i></div>`;}).join('')}</div>`;
+  }
+  function tickDashClock(){
+    const c=$('winCount');if(c&&!$('tab-dashboard').hidden){const t=Number(c.dataset.t);c.textContent=fmtLeft(t-Date.now());if(t-Date.now()<=0)renderDashWindow();}
+  }
+  function startDashClock(){if(dashClock)return;dashClock=setInterval(tickDashClock,1000);setInterval(()=>{if(!$('tab-dashboard').hidden&&remoteReady)renderDashboard();},60000);}
+  function monthRows(){
+    const y=dashMonth.getFullYear(),m=dashMonth.getMonth(),from=y+'-'+pad(m+1)+'-01',to=iso(new Date(y,m+1,0));
+    return Object.values(state).filter(r=>r.status==='booked'&&r.date>=from&&r.date<=to);
+  }
+  function renderDashUsage(){
+    const box=$('dashUsage');if(!box)return;
+    if(!dashMonth){const t=istToday();dashMonth=new Date(t.getFullYear(),t.getMonth(),1);}
+    const rows=monthRows(),by=(f)=>{const m={};rows.forEach(r=>{const k=f(r);if(k)m[k]=(m[k]||0)+1;});return Object.entries(m).sort((a,b)=>b[1]-a[1]);};
+    const inst=by(r=>instrumentName(r.instr)),pis=by(r=>String(r.pi||'').trim()).slice(0,5);
+    const wd=[0,0,0,0,0,0,0];rows.forEach(r=>{wd[new Date(r.date+'T00:00:00').getDay()]++;});
+    const wdMax=Math.max(1,...wd.slice(1,6)),days=['Mon','Tue','Wed','Thu','Fri'];
+    const ext=rows.filter(r=>r.userType==='external').length;
+    const bars=(list)=>{const mx=Math.max(1,...list.map(x=>x[1]));return list.map(([n,c])=>`<div class="use-row"><span title="${esc(n)}">${esc(n)}</span><div class="use-bar"><i style="width:${Math.round(c/mx*100)}%"></i></div><b>${c}</b></div>`).join('');};
+    box.innerHTML=`<div class="tile-head"><h3>Usage</h3><div class="month-nav"><button type="button" class="dash-mini" data-mnav="-1" aria-label="Previous month">‹</button><span>${MONTH_NAMES[dashMonth.getMonth()]} ${dashMonth.getFullYear()}</span><button type="button" class="dash-mini" data-mnav="1" aria-label="Next month">›</button></div></div>
+      ${rows.length?`<div class="use-total"><b>${rows.length}</b> session${rows.length===1?'':'s'}${ext?` · ${ext} external`:''}<button type="button" class="dash-mini" id="usageCsv">Download CSV</button></div>
+      <div class="use-sec">By instrument</div>${bars(inst)}
+      <div class="use-sec">Busiest days</div><div class="wd-chart">${days.map((d,i)=>`<div class="wd-col" title="${d}: ${wd[i+1]}"><em>${wd[i+1]}</em><i style="height:${Math.round(wd[i+1]/wdMax*100)}%"></i><span>${d}</span></div>`).join('')}</div>
+      <div class="use-sec">Top labs (PI)</div>${bars(pis)||'<p class="dash-empty">No PI names recorded.</p>'}`:'<p class="dash-empty">No sessions in this month.</p>'}`;
+    box.querySelectorAll('[data-mnav]').forEach(b=>b.onclick=()=>{dashMonth=new Date(dashMonth.getFullYear(),dashMonth.getMonth()+Number(b.dataset.mnav),1);renderDashUsage();});
+    const csv=$('usageCsv');if(csv)csv.onclick=()=>{
+      const head=['Booking ID','Date','Slot','Instrument','User','PI','Department','Institution','Type'];
+      const lines=[head,...rows.sort((a,b)=>a.date.localeCompare(b.date)||slotRank(a.slot)-slotRank(b.slot)).map(r=>[r.id,r.date,SLOT_LABELS[r.slot],instrumentName(r.instr),r.user,r.pi,r.department,r.institution,r.userType==='external'?'External':'Internal'])].map(l=>l.map(v=>'"'+csvSafe(v).replace(/"/g,'""')+'"').join(','));
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download=`EM_Facility_usage_${dashMonth.getFullYear()}-${pad(dashMonth.getMonth()+1)}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+    };
+  }
+  async function loadDashAttention(){
+    const box=$('dashAttention');if(!box)return;
+    const items=[],tdy=istToday(),yr=tdy.getFullYear(),mo=tdy.getMonth();
+    // 1. the check bot
+    try{
+      const {data}=await operatorClient.from('watchdog_log').select('ran_at,status,checks').order('ran_at',{ascending:false}).limit(1);
+      const last=(data||[])[0];
+      if(last){
+        (last.checks||[]).filter(c=>c.status==='fail').forEach(c=>items.push({lvl:'fail',text:`${c.label}: ${c.detail}`,tab:'system',go:'Open System'}));
+        const warns=(last.checks||[]).filter(c=>c.status==='warn');
+        if(warns.length)items.push({lvl:'warn',text:`The check bot has ${warns.length} thing${warns.length===1?'':'s'} to look at: ${warns.map(c=>c.label).join(', ')}.`,tab:'system',go:'Open System'});
+        if(Date.now()-new Date(last.ran_at).getTime()>30*36e5)items.push({lvl:'warn',text:'The check bot has not run for over a day.',tab:'system',go:'Open System'});
+      }
+    }catch(e){}
+    // 2. next year's holiday calendar
+    const count=y=>Object.keys(holidays).filter(d=>d.startsWith(y+'-')).length;
+    if(mo===11&&count(yr+1)<8)items.push({lvl:tdy.getDate()>=28?'fail':'warn',text:`The ${yr+1} holiday list is not loaded yet (${count(yr+1)} dates).`,tab:'holidays',go:'Open Holidays'});
+    if(mo===0&&count(yr)<8)items.push({lvl:'fail',text:`Only ${count(yr)} holidays are loaded for ${yr}; bookings on holidays are not blocked.`,tab:'holidays',go:'Open Holidays'});
+    // 3. PI names waiting for review
+    try{
+      if(Date.now()-piCache.at>120000){const {pis}=await adminBookingRequest('pi-list');piCache={at:Date.now(),pis:pis||[]};}
+      const fresh=piCache.pis.filter(p=>p.status==='new').length;
+      if(fresh)items.push({lvl:'info',text:`${fresh} new PI name${fresh===1?'':'s'} typed by students ${fresh===1?'is':'are'} waiting to be matched.`,tab:'pis',go:'Open PI Directory'});
+    }catch(e){}
+    items.sort((a,b)=>({fail:0,warn:1,info:2}[a.lvl]-{fail:0,warn:1,info:2}[b.lvl]));
+    box.hidden=!items.length;
+    box.innerHTML=items.length?`<div class="attn-head"><b>Needs attention</b><span class="dash-badge">${items.length}</span></div>`+items.map(i=>`<div class="attn-row is-${i.lvl}"><span class="attn-dot" aria-hidden="true"></span><span class="attn-text">${esc(i.text)}</span><button type="button" class="dash-mini" data-tab="${i.tab}">${esc(i.go)}</button></div>`).join(''):'';
+    box.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
   }
   async function loadDashPolls(){
     const el=$('dashPolls');if(!el)return;
@@ -153,7 +241,7 @@
       if(on)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
     });
     if(push&&location.hash!=='#'+name)history.replaceState(null,'','#'+name);
-    if(name==='dashboard')loadDashPolls();
+    if(name==='dashboard'){loadDashPolls();loadDashAttention();startDashClock();}
     if(name==='holidays')renderHolidayAdmin();
     if(name==='pis')loadPiAdmin();
     if(name==='superusers'){loadSuperUsers();loadSuperPin();}
