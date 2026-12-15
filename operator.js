@@ -158,7 +158,7 @@
     if(name==='pis')loadPiAdmin();
     if(name==='superusers'){loadSuperUsers();loadSuperPin();}
     if(name==='mail')loadMail();
-    if(name==='system'){loadRetentionLog();loadWatchdog();}
+    if(name==='system'){loadRetentionLog();loadWatchdog();loadDataBackup();}
     if(name==='notices')loadNotices();
     if(name==='polls')loadPolls();
     window.scrollTo(0,0);
@@ -609,6 +609,25 @@
     finally{btn.disabled=false;}
   }
   if($('wdRun'))$('wdRun').onclick=watchdogRun;
+  // Operator: weekly data backup
+  async function loadDataBackup(){
+    const wrap=$('dbLog');if(!wrap)return;
+    const {data,error}=await operatorClient.from('data_backup_log').select('ran_at,source,status,tables,bytes,note').order('ran_at',{ascending:false}).limit(6);
+    if(error){wrap.innerHTML='<div class="empty-state">History appears once the backup is set up (supabase/data_backup.sql).</div>';return;}
+    wrap.innerHTML=(data||[]).length?data.map(r=>`<div class="mail-hist"><div><b>${r.status==='ok'?'Sent':'Failed'}</b> <span class="mail-tag">${r.source==='manual'?'Manual':'Scheduled'}</span><div class="mail-meta">${esc(new Date(r.ran_at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}${r.note?' \u00b7 '+esc(r.note):''}</div></div><div class="mail-meta">${r.status==='ok'?`${(r.tables&&r.tables.bookings)||0} bookings \u00b7 ${RET_MB(r.bytes)}`:''}</div></div>`).join(''):'<div class="empty-state">No backup has run yet.</div>';
+  }
+  if($('dbRun'))$('dbRun').onclick=async()=>{
+    const btn=$('dbRun'),out=$('dbOut');btn.disabled=true;out.textContent='Backing up\u2026';
+    try{
+      const {data:{session}}=await operatorClient.auth.getSession();if(!session)throw new Error('Please sign in again.');
+      const response=await fetch(SUPABASE_URL+'/functions/v1/data-backup',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({action:'run'})});
+      if(response.status===404)throw new Error('The backup service is not deployed yet.');
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(result.error||`Backup failed (${response.status})`);
+      out.textContent='Backup emailed to the admin.';
+    }catch(e){out.textContent=e.message;}
+    finally{btn.disabled=false;loadDataBackup();}
+  };
   // Operator: automatic clean-up of old forms (weekly, with an emailed backup first)
   async function retentionRequest(action){
     const {data:{session}}=await operatorClient.auth.getSession();if(!session)throw new Error('Please sign in again.');

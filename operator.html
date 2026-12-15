@@ -211,6 +211,16 @@
       </div>
 
       <div class="panel op-card">
+        <h3 class="op-card-title">Weekly data backup</h3>
+        <p class="op-hint">Every Sunday at 2 AM the facility emails the admin a zip with a copy of the bookings, PIs, holidays and settings (one spreadsheet file per table). It is what you would restore from if the database were ever damaged. The uploaded forms are backed up separately by the clean-up below.</p>
+        <div class="mail-actions">
+          <button type="button" class="btn btn-secondary" id="dbRun">Run backup now</button>
+          <span class="mail-count" id="dbOut"></span>
+        </div>
+        <div id="dbLog"><div class="empty-state is-loading">Loading…</div></div>
+      </div>
+
+      <div class="panel op-card">
         <h3 class="op-card-title">Backup and clean-up of old forms</h3>
         <p class="op-hint">User forms stay here for download for about two months. On the 15th of the month after next, the facility emails the admin a backup of that month's forms (December's on 15 February, January's on 15 March), plus any uploads that never became a booking, then deletes those files from storage. The booking records stay; only the form file goes. If the backup mail fails, nothing is deleted.</p>
         <div class="mail-actions">
@@ -282,7 +292,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
 <script src="holiday-ocr.js?v=2" defer></script>
-<script src="operator.js?v=32"></script>
+<script src="operator.js?v=33"></script>
 <script src="fx.js?v=3" defer></script>
 </body>
 </html>
