@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/iisc-emblem.png">
 <script>try{var t=localStorage.getItem("em-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t;}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=96">
+<link rel="stylesheet" href="styles.css?v=97">
 </head>
 <body class="op-page">
 <div id="splash" aria-hidden="true"><div><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><g><ellipse cx="24" cy="24" rx="19" ry="7.5" transform="rotate(-30 24 24)"/><ellipse cx="24" cy="24" rx="19" ry="7.5" transform="rotate(30 24 24)"/><ellipse cx="24" cy="24" rx="19" ry="7.5" transform="rotate(90 24 24)"/></g><circle cx="24" cy="24" r="3" fill="currentColor"/></svg><small>EM Facility</small></div></div>
@@ -48,16 +48,22 @@
       <div><div class="brand-name">Divisional EM Facility</div><div class="brand-sub">Operator Console</div></div>
     </div>
     <nav class="nav" role="tablist" aria-label="Operator console sections">
+      <div class="nav-group" role="presentation">Overview</div>
       <button type="button" class="nav-item" role="tab" id="tabbtn-dashboard" data-tab="dashboard" aria-controls="tab-dashboard" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span class="nav-label">Dashboard</span></button>
+      <div class="nav-group" role="presentation">Bookings</div>
       <button type="button" class="nav-item" role="tab" id="tabbtn-bookings" data-tab="bookings" aria-controls="tab-bookings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M7 10h10M7 14h6"/></svg><span class="nav-label">Current Bookings</span><span class="nav-count" id="navCountBookings" hidden></span></button>
-      <button type="button" class="nav-item" role="tab" id="tabbtn-users" data-tab="users" aria-controls="tab-users" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3 3 0 010 5.6M18 14.8c1.8.7 3 2.4 3 5.2"/></svg><span class="nav-label">Users</span><span class="nav-count" id="navCountUsers" hidden></span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-slots" data-tab="slots" aria-controls="tab-slots" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="nav-label">Slot Controls</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-holidays" data-tab="holidays" aria-controls="tab-holidays" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13.2l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg><span class="nav-label">Holidays</span></button>
+      <div class="nav-group" role="presentation">People</div>
+      <button type="button" class="nav-item" role="tab" id="tabbtn-users" data-tab="users" aria-controls="tab-users" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3 3 0 010 5.6M18 14.8c1.8.7 3 2.4 3 5.2"/></svg><span class="nav-label">Users</span><span class="nav-count" id="navCountUsers" hidden></span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-pis" data-tab="pis" aria-controls="tab-pis" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10.5" r="2.2"/><path d="M5.8 16.5c.5-1.7 1.8-2.6 3.2-2.6s2.7.9 3.2 2.6M15 9.5h3.5M15 13h3.5"/></svg><span class="nav-label">PI Directory</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-superusers" data-tab="superusers" aria-controls="tab-superusers" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.3 6.8 19.1l1-5.8L3.5 9.2l5.9-.9L12 3z"/></svg><span class="nav-label">Super Users</span></button>
+      <div class="nav-group" role="presentation">Communication</div>
       <button type="button" class="nav-item" role="tab" id="tabbtn-mail" data-tab="mail" aria-controls="tab-mail" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span class="nav-label">Mail</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-notices" data-tab="notices" aria-controls="tab-notices" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15z"/><path d="M10 21a2 2 0 004 0"/></svg><span class="nav-label">Notifications</span></button>
       <button type="button" class="nav-item" role="tab" id="tabbtn-polls" data-tab="polls" aria-controls="tab-polls" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nav-label">Polls</span><span class="nav-count" id="navCountPolls" hidden></span></button>
+      <div class="nav-group" role="presentation">System</div>
+      <button type="button" class="nav-item" role="tab" id="tabbtn-system" data-tab="system" aria-controls="tab-system" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg><span class="nav-label">System</span></button>
     </nav>
   </aside>
 
@@ -95,12 +101,12 @@
     </section>
 
     <section class="op-section" id="tab-users" role="tabpanel" aria-labelledby="tabbtn-users" hidden>
-      <div class="op-head"><div><div class="op-eyebrow">Directory</div><h2>Users</h2><p>Everyone who has booked with the facility, built from the current bookings. Contact details are visible to operators only.</p></div><div class="op-head-actions"><input type="search" id="userSearch" class="op-search" placeholder="Search name, email, PI…" aria-label="Search users"><select id="userType" class="op-select" aria-label="User type"><option value="">All users</option><option value="internal">Internal</option><option value="external">External</option></select><select id="userSort" class="op-select" aria-label="Sort users"><option value="name">Name A–Z</option><option value="count">Most bookings</option><option value="recent">Most recent</option></select></div></div>
+      <div class="op-head"><div><div class="op-eyebrow">People</div><h2>Users</h2><p>Everyone who has booked with the facility, built from the current bookings. Contact details are visible to operators only.</p></div><div class="op-head-actions"><input type="search" id="userSearch" class="op-search" placeholder="Search name, email, PI…" aria-label="Search users"><select id="userType" class="op-select" aria-label="User type"><option value="">All users</option><option value="internal">Internal</option><option value="external">External</option></select><select id="userSort" class="op-select" aria-label="Sort users"><option value="name">Name A–Z</option><option value="count">Most bookings</option><option value="recent">Most recent</option></select></div></div>
       <div class="panel op-card"><div id="userList" class="user-list"></div></div>
     </section>
 
     <section class="op-section" id="tab-slots" role="tabpanel" aria-labelledby="tabbtn-slots" hidden>
-      <div class="op-head"><div><div class="op-eyebrow">Scheduling</div><h2>Slot Controls</h2><p>Block a date and time slot for maintenance or facility reasons. A maintenance block prevents bookings on every instrument for that slot. Choose the same slot again to remove the block.</p></div></div>
+      <div class="op-head"><div><div class="op-eyebrow">Bookings</div><h2>Slot Controls</h2><p>Block a date and time slot for maintenance or facility reasons. A maintenance block prevents bookings on every instrument for that slot. Choose the same slot again to remove the block.</p></div></div>
       <div class="panel op-card op-form-card">
         <div class="op-form-grid">
           <div class="field"><label for="opDate">Date</label><input type="date" id="opDate"></div>
@@ -112,7 +118,7 @@
     </section>
 
     <section class="op-section" id="tab-holidays" role="tabpanel" aria-labelledby="tabbtn-holidays" hidden>
-      <div class="op-head"><div><div class="op-eyebrow">Calendar</div><h2>IISc Holidays</h2><p>Students cannot book on these dates. The IISc Public Relations Office list is checked twice a day and loaded automatically when a new or revised list is published. Add extra closures here; removed dates stay removed.</p></div></div>
+      <div class="op-head"><div><div class="op-eyebrow">Bookings</div><h2>IISc Holidays</h2><p>Students cannot book on these dates. The IISc Public Relations Office list is checked twice a day and loaded automatically when a new or revised list is published. Add extra closures here; removed dates stay removed.</p></div></div>
       <div class="panel op-card holiday-card">
         <div class="holiday-sync"><div id="holidaySyncStatus" class="holiday-sync-status">Checking sync status…</div><button class="btn btn-secondary" id="btnSyncHolidays" type="button">Check IISc now</button></div>
         <div class="holiday-add"><div class="field"><label for="holidayDate">Date</label><input type="date" id="holidayDate"></div><div class="field"><label for="holidayName">Holiday</label><input type="text" id="holidayName" placeholder="e.g. Diwali (Deepavali)"></div><button class="btn btn-primary" id="btnAddHoliday" type="button">Add holiday</button></div>
@@ -123,11 +129,11 @@
     </section>
 
     <section class="op-section" id="tab-pis" role="tabpanel" aria-labelledby="tabbtn-pis" hidden>
-      <div class="op-head"><div><div class="op-eyebrow">Directory</div><h2>PI Directory</h2><p>Each PI can hold at most <b>3 slots per day</b> and <b>5 per week</b> across all students and instruments (operator-added bookings are exempt). Names students type are matched to this list; unmatched names are added and marked <b>New</b>. Add spellings or merge duplicates so every variant counts towards the same PI.</p></div><div class="op-head-actions"><button class="btn btn-primary" id="btnAddPi" type="button">Add PI</button></div></div>
+      <div class="op-head"><div><div class="op-eyebrow">People</div><h2>PI Directory</h2><p>Each PI can hold at most <b>3 slots per day</b> and <b>5 per week</b> across all students and instruments (operator-added bookings are exempt). Names students type are matched to this list; unmatched names are added and marked <b>New</b>. Add spellings or merge duplicates so every variant counts towards the same PI.</p></div><div class="op-head-actions"><button class="btn btn-primary" id="btnAddPi" type="button">Add PI</button></div></div>
       <div class="panel op-card"><div id="piDirectoryList" class="pi-directory-list"><div class="empty-state is-loading">Loading PIs…</div></div></div>
     </section>
     <section class="op-section" id="tab-superusers" role="tabpanel" aria-labelledby="tabbtn-superusers" hidden>
-      <div class="op-head"><div><div class="op-eyebrow">Access</div><h2>Super Users</h2><p>Only the people listed here can book the reserved <b>9:30–10:30 AM</b> and <b>12:30–1:30 PM</b> slots. They book from <b>24 hours before</b> the session, outside the weekly Friday–Sunday cycle, and these slots do not count toward a PI’s limits. A booking is accepted when the typed <b>name</b> matches the listed name, the <b>PI</b> is the listed PI, and the correct <b>PIN</b> is entered.</p></div></div>
+      <div class="op-head"><div><div class="op-eyebrow">People</div><h2>Super Users</h2><p>Only the people listed here can book the reserved <b>9:30–10:30 AM</b> and <b>12:30–1:30 PM</b> slots. They book from <b>24 hours before</b> the session, outside the weekly Friday–Sunday cycle, and these slots do not count toward a PI’s limits. A booking is accepted when the typed <b>name</b> matches the listed name, the <b>PI</b> is the listed PI, and the correct <b>PIN</b> is entered.</p></div></div>
       <div class="panel op-card">
         <h3 class="op-card-title">Shared Super User PIN</h3>
         <p class="op-hint" id="suPinStatus">Checking…</p>
@@ -166,27 +172,6 @@
       </div>
 
       <div class="panel op-card">
-        <h3 class="op-card-title">Automatic clean-up of old forms</h3>
-        <p class="op-hint">User forms stay here for download for about two months. On the 15th of the month after next, the facility emails the admin a backup of that month's forms (December's on 15 February, January's on 15 March), plus any uploads that never became a booking, then deletes those files from storage. The booking records stay; only the form file goes. If the backup mail fails, nothing is deleted.</p>
-        <div class="mail-actions">
-          <button type="button" class="btn btn-secondary" id="retPreview">Check what is due</button>
-          <button type="button" class="btn btn-secondary" id="retRun">Run clean-up now</button>
-          <span class="mail-count" id="retOut"></span>
-        </div>
-        <div id="retLog"><div class="empty-state is-loading">Loading…</div></div>
-      </div>
-
-      <div class="panel op-card">
-        <h3 class="op-card-title">System check (automatic bot)</h3>
-        <p class="op-hint">A bot checks twice a day (9 AM and 7 PM) that every automatic job works: the booking confirmation and reminder mails, the backup and clean-up, the holiday sync, the facility Gmail login and the public site. If something is wrong it emails the admin; on Monday mornings it sends a short "all running" mail.</p>
-        <div class="mail-actions">
-          <button type="button" class="btn btn-secondary" id="wdRun">Check now</button>
-          <span class="mail-count" id="wdOut"></span>
-        </div>
-        <div id="wdList"><div class="empty-state is-loading">Loading…</div></div>
-      </div>
-
-      <div class="panel op-card">
         <h3 class="op-card-title">Mailing list <span class="mail-total" id="mailTotal"></span></h3>
         <div class="su-form mail-add">
           <div class="field"><label for="mailName">Name</label><input type="text" id="mailName" maxlength="120" placeholder="e.g. Prof. Somnath Dutta" autocomplete="off"></div>
@@ -213,8 +198,32 @@
         <div id="mailHistory"><div class="empty-state is-loading">Loading…</div></div>
       </div>
     </section>
+    <section class="op-section" id="tab-system" role="tabpanel" aria-labelledby="tabbtn-system" hidden>
+      <div class="op-head"><div><div class="op-eyebrow">System</div><h2>System</h2><p>The facility's automatic jobs. The check bot watches every one of them (mails, backup, holidays, site) and emails the admin if something stops working. Nothing here needs daily attention.</p></div></div>
+      <div class="panel op-card">
+        <h3 class="op-card-title">System check (automatic bot)</h3>
+        <p class="op-hint">A bot checks twice a day (9 AM and 7 PM) that every automatic job works: the booking confirmation and reminder mails, the backup and clean-up, the holiday sync, the facility Gmail login and the public site. If something is wrong it emails the admin; on Monday mornings it sends a short "all running" mail.</p>
+        <div class="mail-actions">
+          <button type="button" class="btn btn-secondary" id="wdRun">Check now</button>
+          <span class="mail-count" id="wdOut"></span>
+        </div>
+        <div id="wdList"><div class="empty-state is-loading">Loading…</div></div>
+      </div>
+
+      <div class="panel op-card">
+        <h3 class="op-card-title">Backup and clean-up of old forms</h3>
+        <p class="op-hint">User forms stay here for download for about two months. On the 15th of the month after next, the facility emails the admin a backup of that month's forms (December's on 15 February, January's on 15 March), plus any uploads that never became a booking, then deletes those files from storage. The booking records stay; only the form file goes. If the backup mail fails, nothing is deleted.</p>
+        <div class="mail-actions">
+          <button type="button" class="btn btn-secondary" id="retPreview">Check what is due</button>
+          <button type="button" class="btn btn-secondary" id="retRun">Run clean-up now</button>
+          <span class="mail-count" id="retOut"></span>
+        </div>
+        <div id="retLog"><div class="empty-state is-loading">Loading…</div></div>
+      </div>
+    </section>
+
     <section class="op-section" id="tab-notices" role="tabpanel" aria-labelledby="tabbtn-notices" hidden>
-      <div class="op-head"><div><div class="op-eyebrow">Announcements</div><h2>Notifications</h2><p>Messages published here scroll across the top of the booking site for everyone to see: workshops, maintenance shutdowns, schedule changes or any other announcement. Hide or delete a message when it is no longer needed.</p></div></div>
+      <div class="op-head"><div><div class="op-eyebrow">Communication</div><h2>Notifications</h2><p>Messages published here scroll across the top of the booking site for everyone to see: workshops, maintenance shutdowns, schedule changes or any other announcement. Hide or delete a message when it is no longer needed.</p></div></div>
       <div class="panel op-card">
         <h3 class="op-card-title">New notification</h3>
         <div class="field"><label for="noticeMessage">Message <span class="required">*</span></label><textarea id="noticeMessage" rows="3" maxlength="300" placeholder="e.g. Talos L120C will be unavailable on 18 Dec for scheduled maintenance."></textarea><div class="field-hint"><span id="noticeCount">0</span> / 300 characters</div></div>
@@ -229,7 +238,7 @@
       <div class="panel op-card"><h3 class="op-card-title">Published notifications</h3><div id="noticeList" class="notice-admin-list"><div class="empty-state is-loading">Loading…</div></div></div>
     </section>
     <section class="op-section" id="tab-polls" role="tabpanel" aria-labelledby="tabbtn-polls" hidden>
-      <div class="op-head"><div><div class="op-eyebrow">Feedback</div><h2>Polls</h2><p>Ask users a question when something changes at the facility and let them vote. The option with the most votes leads. <b>Each lab (PI) gets one vote</b> however many students it has, so ask groups to discuss first. The open poll appears on the booking site's home page.</p></div></div>
+      <div class="op-head"><div><div class="op-eyebrow">Communication</div><h2>Polls</h2><p>Ask users a question when something changes at the facility and let them vote. The option with the most votes leads. <b>Each lab (PI) gets one vote</b> however many students it has, so ask groups to discuss first. The open poll appears on the booking site's home page.</p></div></div>
       <div class="panel op-card">
         <h3 class="op-card-title">New poll</h3>
         <div class="field"><label for="pollQuestion">Question <span class="required">*</span></label><input type="text" id="pollQuestion" maxlength="200" placeholder="e.g. Which extra session time would help you most?"></div>
@@ -273,7 +282,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
 <script src="holiday-ocr.js?v=2" defer></script>
-<script src="operator.js?v=31"></script>
+<script src="operator.js?v=32"></script>
 <script src="fx.js?v=3" defer></script>
 </body>
 </html>
