@@ -144,7 +144,7 @@
   ['userType','userSort'].forEach(id=>{const el=$(id);if(el)el.addEventListener('change',renderUsers);});
   if($('bkInstr'))$('bkInstr').insertAdjacentHTML('beforeend',INSTRUMENTS.map(i=>`<option value="${i.key}">${esc(i.name)}</option>`).join(''));
   if($('dashAdd'))$('dashAdd').addEventListener('click',()=>$('btnAddOperatorBooking').click());
-  const TABS=['dashboard','bookings','users','slots','holidays','pis','superusers','mail','notices','polls'];
+  const TABS=['dashboard','bookings','users','slots','holidays','pis','superusers','mail','notices','polls','system'];
   function showTab(name,push=true){
     if(!TABS.includes(name))name='dashboard';
     TABS.forEach(t=>{
@@ -158,6 +158,7 @@
     if(name==='pis')loadPiAdmin();
     if(name==='superusers'){loadSuperUsers();loadSuperPin();}
     if(name==='mail')loadMail();
+    if(name==='system'){loadRetentionLog();loadWatchdog();}
     if(name==='notices')loadNotices();
     if(name==='polls')loadPolls();
     window.scrollTo(0,0);
@@ -526,7 +527,7 @@
       box.innerHTML=s.configured?`Ready. Mail is sent from <b>${esc(s.from)}</b>.`:'Mail is <b>not set up yet</b>. The list and composer work, but sending needs the Gmail account connected (see <code>supabase/MAIL_SETUP.md</code>).';
     }catch(e){box.className='mail-status is-warn';box.innerHTML=esc(e.message||'Could not check mail setup.');}
   }
-  function loadMail(){loadMailStatus();loadMailList();loadMailHistory();loadRetentionLog();loadWatchdog();}
+  function loadMail(){loadMailStatus();loadMailList();loadMailHistory();}
   function parseMailLines(text){
     const out=[],seen=new Set();
     for(const line of String(text||'').split(/\r?\n/)){

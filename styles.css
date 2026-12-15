@@ -1922,3 +1922,8 @@ html[data-theme=dark] .lunch-tag{background:#3a2d12;color:#e8c47a;border:1px sol
 .holiday-review-actions{display:flex;gap:10px;margin-top:6px}
 .holiday-review-actions .btn{width:auto}
 @media (max-width:680px){.holiday-review-row{grid-template-columns:22px 1fr}.holiday-review-row input[type=text],.holiday-review-tag{grid-column:2}}
+
+/* v97 operator sidebar groups */
+.nav-group{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#6f7896;padding:14px 12px 4px}
+.nav-group:first-child{padding-top:2px}
+@media (max-width:980px){.sidebar .nav-group{display:none}.sidebar.expanded .nav-group{display:block;grid-column:1/-1;padding:8px 4px 0}}
