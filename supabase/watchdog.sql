@@ -35,10 +35,10 @@ declare
   k int; last_at timestamptz;
 begin
   -- 1. scheduled jobs exist, are active, and ran recently
-  for r in select * from (values ('booking-reminders', 26), ('iisc-holiday-sync', 14), ('retention-cleanup', 26), ('watchdog-morning', 26), ('watchdog-evening', 26), ('data-backup-weekly', 180)) as t(job, hrs) loop
+  for r in select * from (values ('booking-reminders', 26), ('iisc-holiday-sync', 14), ('retention-cleanup', 26), ('watchdog-morning', 26), ('watchdog-evening', 26), ('data-backup-weekly', 180), ('booking-reminders-retry', 26), ('booking-confirm-sweep', 1), ('heal-jobs', 3)) as t(job, hrs) loop
     select j.jobid, j.active into last_run from cron.job j where j.jobname = r.job;
     if not found then
-      out := out || jsonb_build_object('key', 'job:' || r.job, 'label', 'Schedule ' || r.job, 'status', case when (r.job like 'watchdog%' or r.job like 'data-backup%') then 'ok' else 'fail' end, 'detail', case when (r.job like 'watchdog%' or r.job like 'data-backup%') then 'not scheduled yet' else 'the scheduled job is missing' end);
+      out := out || jsonb_build_object('key', 'job:' || r.job, 'label', 'Schedule ' || r.job, 'status', case when (r.job like 'watchdog%' or r.job like 'data-backup%' or r.job in ('booking-reminders-retry', 'booking-confirm-sweep', 'heal-jobs')) then 'ok' else 'fail' end, 'detail', case when (r.job like 'watchdog%' or r.job like 'data-backup%' or r.job in ('booking-reminders-retry', 'booking-confirm-sweep', 'heal-jobs')) then 'not scheduled yet' else 'the scheduled job is missing' end);
       continue;
     end if;
     if not last_run.active then
@@ -47,7 +47,7 @@ begin
     end if;
     select s.status, s.start_time, s.return_message into last_run from cron.job_run_details s join cron.job j on j.jobid = s.jobid where j.jobname = r.job order by s.start_time desc limit 1;
     if not found then
-      out := out || jsonb_build_object('key', 'job:' || r.job, 'label', 'Schedule ' || r.job, 'status', case when (r.job like 'watchdog%' or r.job like 'data-backup%') then 'ok' else 'warn' end, 'detail', 'no run yet');
+      out := out || jsonb_build_object('key', 'job:' || r.job, 'label', 'Schedule ' || r.job, 'status', case when (r.job like 'watchdog%' or r.job like 'data-backup%' or r.job in ('booking-reminders-retry', 'booking-confirm-sweep', 'heal-jobs')) then 'ok' else 'warn' end, 'detail', 'no run yet');
     elsif last_run.start_time < now() - make_interval(hours => r.hrs) then
       out := out || jsonb_build_object('key', 'job:' || r.job, 'label', 'Schedule ' || r.job, 'status', 'fail', 'detail', 'last ran ' || to_char(last_run.start_time at time zone 'Asia/Kolkata', 'DD Mon HH24:MI') || ' IST, which is too long ago');
     elsif last_run.status <> 'succeeded' then
@@ -124,6 +124,43 @@ begin
     end if;
   exception when undefined_table then
     out := out || jsonb_build_object('key', 'databackup', 'label', 'Weekly data backup', 'status', 'warn', 'detail', 'not set up yet (run supabase/data_backup.sql)');
+  end;
+
+  -- 5h. the web calls the schedules made in the last 6 hours: an error answer (wrong secret, function not deployed) is a failure even though the job "succeeded"
+  begin
+    select count(*) filter (where status_code >= 400 or error_msg is not null),
+           string_agg(distinct coalesce(status_code::text, 'no answer'), ', ') filter (where status_code >= 400 or error_msg is not null)
+      into n, codes
+    from net._http_response where created > now() - interval '6 hours';
+    out := out || jsonb_build_object('key', 'httpcalls', 'label', 'Scheduled calls to the background services (6 h)',
+      'status', case when n >= 3 then 'fail' when n > 0 then 'warn' else 'ok' end,
+      'detail', case when n = 0 then 'all answered normally' else n || ' call(s) failed (' || codes || ')' end);
+  exception when others then null;
+  end;
+
+  -- 5e. capacity: database and file storage against the free-plan limits (500 MB database, 1 GB files)
+  select pg_database_size(current_database()) / 1048576 into n;
+  out := out || jsonb_build_object('key', 'dbsize', 'label', 'Database size', 'status', case when n > 450 then 'fail' when n > 350 then 'warn' else 'ok' end,
+    'detail', n || ' MB of 500 MB' || case when n > 350 then '; free space is running out (ask the admin about the paid plan, or remove old data)' else '' end);
+  begin
+    select coalesce(sum((metadata->>'size')::bigint), 0) / 1048576 into m from storage.objects where bucket_id = 'signed-forms';
+    out := out || jsonb_build_object('key', 'storage', 'label', 'Uploaded forms storage', 'status', case when m > 900 then 'fail' when m > 700 then 'warn' else 'ok' end,
+      'detail', m || ' MB of 1024 MB');
+  exception when others then null;
+  end;
+
+  -- 5f. the console must stay reachable: at least two operator/admin accounts exist
+  select count(*) into n from public.profiles where role in ('operator', 'admin');
+  out := out || jsonb_build_object('key', 'operators', 'label', 'Operator accounts', 'status', case when n = 0 then 'fail' when n = 1 then 'warn' else 'ok' end,
+    'detail', case when n >= 2 then n || ' accounts can sign in to the console' else 'only ' || n || ' account can sign in; add a second operator so the console is never locked out (see HANDOVER.md)' end);
+
+  -- 5g. things the self-repair had to fix in the last day (informational)
+  begin
+    select count(*), string_agg(distinct kind, ', ') into n, codes from public.heal_log where ran_at > now() - interval '24 hours' and kind <> 'error';
+    select count(*) into m from public.heal_log where ran_at > now() - interval '24 hours' and kind = 'error';
+    out := out || jsonb_build_object('key', 'selfrepair', 'label', 'Self-repair (last 24 h)', 'status', case when m > 0 then 'warn' else 'ok' end,
+      'detail', case when m > 0 then 'the repair run itself hit an error; see System > Self-repair log' when n > 0 then 'repaired automatically: ' || codes else 'nothing needed repair' end);
+  exception when undefined_table then null;
   end;
 
   -- 6. operator broadcast mails that had failures

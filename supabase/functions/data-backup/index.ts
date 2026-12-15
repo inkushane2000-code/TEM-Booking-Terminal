@@ -19,6 +19,8 @@ const TABLES = [
   "mail_recipients", "announcements", "polls", "poll_options", "poll_votes", "profiles", "booking_audit_logs",
 ];
 const PAGE = 1000;
+// Tables with an id column are read in a fixed order, so paging stays stable even while rows are being written.
+const HAS_ID = new Set(["bookings", "booking_audit_logs", "mail_recipients", "poll_votes", "announcements", "polls", "poll_options", "pis", "profiles", "super_users", "instruments", "maintenance_slots"]);
 
 const cell = (v: unknown) => {
   if (v === null || v === undefined) return "";
@@ -34,7 +36,8 @@ function toCsv(rows: Record<string, unknown>[]): string {
 async function readTable(name: string): Promise<{ rows: Record<string, unknown>[]; skipped?: string }> {
   const all: Record<string, unknown>[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await admin.from(name).select("*").range(from, from + PAGE - 1);
+    const q = admin.from(name).select("*");
+    const { data, error } = await (HAS_ID.has(name) ? q.order("id") : q).range(from, from + PAGE - 1);
     if (error) {
       // a table this project never created is skipped; anything else is a real failure
       if (error.code === "42P01" || /does not exist|schema cache/i.test(error.message)) return { rows: [], skipped: "table not present" };
@@ -129,7 +132,9 @@ const handler = async (request: Request): Promise<Response> => {
 const ALLOWED_ORIGINS = new Set(["https://tem-booking-page-tapo.onrender.com", ...(Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((x) => x.trim()).filter(Boolean)]);
 const originAllowed = (o: string) => ALLOWED_ORIGINS.has(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 Deno.serve(async (request) => {
-  const res = await handler(request);
+  let res: Response;
+  try { res = await handler(request); }
+  catch (e) { console.error("unhandled error", e instanceof Error ? e.message : String(e)); res = new Response(JSON.stringify({ error: "The service had an internal error. Please try again." }), { status: 500, headers: { "Content-Type": "application/json" } }); }
   const origin = request.headers.get("Origin") ?? "";
   const headers = new Headers(res.headers);
   if (origin && originAllowed(origin)) headers.set("Access-Control-Allow-Origin", origin);
